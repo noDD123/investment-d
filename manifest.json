@@ -1,0 +1,22 @@
+{
+  "name": "個人投資帳本 Investment Tracker",
+  "short_name": "投資帳本",
+  "description": "Google Auth + PBKDF2 PIN + Firebase Realtime Database",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
