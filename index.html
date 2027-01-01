@@ -117,7 +117,7 @@
   <div id="app-shell" class="hide">
     <header>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <h1>個人投資帳本 <span class="en">Investment Tracker</span></h1>
+        <h1>Investment</h1>
         <span id="sync-status" class="pill">連線中 Syncing...</span>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -187,17 +187,18 @@
         <div class="card">
           <h3 style="margin:0 0 8px;">股票交易與股利明細 <span class="en">Stock Transactions</span></h3>
           <div class="filter-bar">
-            <select id="stock-tx-action-filter" onchange="render()">
+            <select id="stock-tx-action-filter">
               <option value="ALL">全部動作 All Actions</option>
               <option value="BUY">買進 Buy</option>
               <option value="SELL">賣出 Sell</option>
               <option value="CASH_DIV">股利/股息 Dividend</option>
               <option value="STOCK_DIV">股票股利 Stock Div</option>
             </select>
-            <input id="stock-tx-q" type="text" placeholder="搜尋代號/備註..." oninput="render()" style="width:150px;" />
-            <input id="stock-tx-from" type="date" onchange="render()" />
+            <input id="stock-tx-q" type="text" placeholder="搜尋代號/備註..." style="width:150px;" />
+            <input id="stock-tx-from" type="date" />
             <span class="muted">～</span>
-            <input id="stock-tx-to" type="date" onchange="render()" />
+            <input id="stock-tx-to" type="date" />
+            <button type="button" class="primary" style="padding:6px 12px; font-size:12px;" onclick="applyTxFilters('stock')">查詢 Query</button>
             <button type="button" class="secondary" onclick="resetTxFilters('stock')">重設 Reset</button>
           </div>
           <div class="table-wrap">
@@ -249,16 +250,17 @@
         <div class="card">
           <h3 style="margin:0 0 8px;">黃金交易明細 <span class="en">Gold Transactions</span></h3>
           <div class="filter-bar">
-            <select id="gold-tx-acc-filter" onchange="render()"><option value="ALL">全部帳戶 All Accounts</option></select>
-            <select id="gold-tx-action-filter" onchange="render()">
+            <select id="gold-tx-acc-filter"><option value="ALL">全部帳戶 All Accounts</option></select>
+            <select id="gold-tx-action-filter">
               <option value="ALL">全部動作 All Actions</option>
               <option value="BUY">買進 Buy</option>
               <option value="SELL">賣出 Sell</option>
             </select>
-            <input id="gold-tx-q" type="text" placeholder="搜尋備註..." oninput="render()" style="width:140px;" />
-            <input id="gold-tx-from" type="date" onchange="render()" />
+            <input id="gold-tx-q" type="text" placeholder="搜尋備註..." style="width:140px;" />
+            <input id="gold-tx-from" type="date" />
             <span class="muted">～</span>
-            <input id="gold-tx-to" type="date" onchange="render()" />
+            <input id="gold-tx-to" type="date" />
+            <button type="button" class="primary" style="padding:6px 12px; font-size:12px;" onclick="applyTxFilters('gold')">查詢 Query</button>
             <button type="button" class="secondary" onclick="resetTxFilters('gold')">重設 Reset</button>
           </div>
           <div class="table-wrap">
@@ -300,16 +302,17 @@
         <div class="card">
           <h3 style="margin:0 0 8px;">其他投資交易明細 <span class="en">Other Transactions</span></h3>
           <div class="filter-bar">
-            <select id="other-tx-acc-filter" onchange="render()"><option value="ALL">全部帳戶 All Accounts</option></select>
-            <select id="other-tx-action-filter" onchange="render()">
+            <select id="other-tx-acc-filter"><option value="ALL">全部帳戶 All Accounts</option></select>
+            <select id="other-tx-action-filter">
               <option value="ALL">全部動作 All Actions</option>
               <option value="BUY">買進 Buy</option>
               <option value="SELL">賣出 Sell</option>
             </select>
-            <input id="other-tx-q" type="text" placeholder="搜尋通路/備註..." oninput="render()" style="width:150px;" />
-            <input id="other-tx-from" type="date" onchange="render()" />
+            <input id="other-tx-q" type="text" placeholder="搜尋通路/備註..." style="width:150px;" />
+            <input id="other-tx-from" type="date" />
             <span class="muted">～</span>
-            <input id="other-tx-to" type="date" onchange="render()" />
+            <input id="other-tx-to" type="date" />
+            <button type="button" class="primary" style="padding:6px 12px; font-size:12px;" onclick="applyTxFilters('other')">查詢 Query</button>
             <button type="button" class="secondary" onclick="resetTxFilters('other')">重設 Reset</button>
           </div>
           <div class="table-wrap">
@@ -351,16 +354,17 @@
             <select id="cash-acc-filter" onchange="render()"><option value="ALL">全部帳戶 All Accounts</option></select>
           </div>
           <div class="filter-bar">
-            <select id="cash-tx-action-filter" onchange="render()">
+            <select id="cash-tx-action-filter">
               <option value="ALL">全部類型 All Types</option>
               <option value="DEPOSIT">入金 Deposit</option>
               <option value="WITHDRAW">出金 Withdraw</option>
               <option value="ADJUST">對帳調整 Adjust</option>
             </select>
-            <input id="cash-tx-q" type="text" placeholder="搜尋備註..." oninput="render()" style="width:140px;" />
-            <input id="cash-tx-from" type="date" onchange="render()" />
+            <input id="cash-tx-q" type="text" placeholder="搜尋備註..." style="width:140px;" />
+            <input id="cash-tx-from" type="date" />
             <span class="muted">～</span>
-            <input id="cash-tx-to" type="date" onchange="render()" />
+            <input id="cash-tx-to" type="date" />
+            <button type="button" class="primary" style="padding:6px 12px; font-size:12px;" onclick="applyTxFilters('cash')">查詢 Query</button>
             <button type="button" class="secondary" onclick="resetTxFilters('cash')">重設 Reset</button>
           </div>
           <div class="table-wrap">
@@ -490,6 +494,13 @@
     let auth = null, db = null, currentUser = null, unsubDb = null;
     let isUnlocked = false, sessionUnlockedUid = null, pinMode = "unlock", addingCategory = "stock", editingCtx = null;
     let idleTimer = null;
+
+    const queryState = {
+      stock: { action: "ALL", q: "", from: "", to: "" },
+      gold: { acc: "ALL", action: "ALL", q: "", from: "", to: "" },
+      other: { acc: "ALL", action: "ALL", q: "", from: "", to: "" },
+      cash: { action: "ALL", q: "", from: "", to: "" }
+    };
 
     function fmt(n) { return Number(n || 0).toLocaleString("zh-Hant-TW", { maximumFractionDigits: 0 }); }
     function pct(pnl, cost) { return cost > 0 ? ((pnl / cost) * 100).toFixed(1) + "%" : "—"; }
@@ -864,6 +875,41 @@
       return true;
     }
 
+    window.applyTxFilters = function (kind) {
+      if (kind === "stock") {
+        queryState.stock = {
+          action: document.getElementById("stock-tx-action-filter").value,
+          q: document.getElementById("stock-tx-q").value.trim(),
+          from: document.getElementById("stock-tx-from").value,
+          to: document.getElementById("stock-tx-to").value
+        };
+      } else if (kind === "gold") {
+        queryState.gold = {
+          acc: document.getElementById("gold-tx-acc-filter").value,
+          action: document.getElementById("gold-tx-action-filter").value,
+          q: document.getElementById("gold-tx-q").value.trim(),
+          from: document.getElementById("gold-tx-from").value,
+          to: document.getElementById("gold-tx-to").value
+        };
+      } else if (kind === "other") {
+        queryState.other = {
+          acc: document.getElementById("other-tx-acc-filter").value,
+          action: document.getElementById("other-tx-action-filter").value,
+          q: document.getElementById("other-tx-q").value.trim(),
+          from: document.getElementById("other-tx-from").value,
+          to: document.getElementById("other-tx-to").value
+        };
+      } else if (kind === "cash") {
+        queryState.cash = {
+          action: document.getElementById("cash-tx-action-filter").value,
+          q: document.getElementById("cash-tx-q").value.trim(),
+          from: document.getElementById("cash-tx-from").value,
+          to: document.getElementById("cash-tx-to").value
+        };
+      }
+      render();
+    };
+
     window.resetTxFilters = function (kind) {
       if (kind === "stock") {
         document.getElementById("stock-acc-filter").value = "ALL";
@@ -871,6 +917,7 @@
         document.getElementById("stock-tx-q").value = "";
         document.getElementById("stock-tx-from").value = "";
         document.getElementById("stock-tx-to").value = "";
+        queryState.stock = { action: "ALL", q: "", from: "", to: "" };
       } else if (kind === "gold") {
         document.getElementById("gold-channel-filter").value = "ALL";
         document.getElementById("gold-tx-acc-filter").value = "ALL";
@@ -878,6 +925,7 @@
         document.getElementById("gold-tx-q").value = "";
         document.getElementById("gold-tx-from").value = "";
         document.getElementById("gold-tx-to").value = "";
+        queryState.gold = { acc: "ALL", action: "ALL", q: "", from: "", to: "" };
       } else if (kind === "other") {
         document.getElementById("other-channel-filter").value = "ALL";
         document.getElementById("other-tx-acc-filter").value = "ALL";
@@ -885,12 +933,14 @@
         document.getElementById("other-tx-q").value = "";
         document.getElementById("other-tx-from").value = "";
         document.getElementById("other-tx-to").value = "";
+        queryState.other = { acc: "ALL", action: "ALL", q: "", from: "", to: "" };
       } else if (kind === "cash") {
         document.getElementById("cash-acc-filter").value = "ALL";
         document.getElementById("cash-tx-action-filter").value = "ALL";
         document.getElementById("cash-tx-q").value = "";
         document.getElementById("cash-tx-from").value = "";
         document.getElementById("cash-tx-to").value = "";
+        queryState.cash = { action: "ALL", q: "", from: "", to: "" };
       }
       render();
     };
@@ -970,12 +1020,9 @@
           </tr>
         `).join("");
 
-      const sTxAct = document.getElementById("stock-tx-action-filter").value;
-      const sTxQ = document.getElementById("stock-tx-q").value.trim();
-      const sTxFrom = document.getElementById("stock-tx-from").value;
-      const sTxTo = document.getElementById("stock-tx-to").value;
+      const sQ = queryState.stock;
       const filteredStockTx = [...eng.stockTxArr]
-        .filter(t => matchTxFilters(t, { acc: sAcc, action: sTxAct, q: sTxQ, from: sTxFrom, to: sTxTo, searchFields: ["ticker", "note"] }))
+        .filter(t => matchTxFilters(t, { acc: sAcc, action: sQ.action, q: sQ.q, from: sQ.from, to: sQ.to, searchFields: ["ticker", "note"] }))
         .sort((a,b) => b.date.localeCompare(a.date));
 
       document.getElementById("stock-tx-list").innerHTML = filteredStockTx.map(tx => `
@@ -1017,13 +1064,9 @@
           </tr>
         `).join("");
 
-      const gTxAcc = document.getElementById("gold-tx-acc-filter").value;
-      const gTxAct = document.getElementById("gold-tx-action-filter").value;
-      const gTxQ = document.getElementById("gold-tx-q").value.trim();
-      const gTxFrom = document.getElementById("gold-tx-from").value;
-      const gTxTo = document.getElementById("gold-tx-to").value;
+      const gQ = queryState.gold;
       const filteredGoldTx = [...eng.goldTxArr]
-        .filter(t => (gCh === "ALL" || t.channel === gCh) && matchTxFilters(t, { acc: gTxAcc, action: gTxAct, q: gTxQ, from: gTxFrom, to: gTxTo, searchFields: ["note"] }))
+        .filter(t => (gCh === "ALL" || t.channel === gCh) && matchTxFilters(t, { acc: gQ.acc, action: gQ.action, q: gQ.q, from: gQ.from, to: gQ.to, searchFields: ["note"] }))
         .sort((a,b) => b.date.localeCompare(a.date));
 
       document.getElementById("gold-tx-list").innerHTML = filteredGoldTx.map(tx => `
@@ -1063,13 +1106,9 @@
           </tr>
         `).join("");
 
-      const oTxAcc = document.getElementById("other-tx-acc-filter").value;
-      const oTxAct = document.getElementById("other-tx-action-filter").value;
-      const oTxQ = document.getElementById("other-tx-q").value.trim();
-      const oTxFrom = document.getElementById("other-tx-from").value;
-      const oTxTo = document.getElementById("other-tx-to").value;
+      const oQ = queryState.other;
       const filteredOtherTx = [...eng.otherTxArr]
-        .filter(t => (oCh === "ALL" || t.channel === oCh) && matchTxFilters(t, { acc: oTxAcc, action: oTxAct, q: oTxQ, from: oTxFrom, to: oTxTo, searchFields: ["channel", "note"] }))
+        .filter(t => (oCh === "ALL" || t.channel === oCh) && matchTxFilters(t, { acc: oQ.acc, action: oQ.action, q: oQ.q, from: oQ.from, to: oQ.to, searchFields: ["channel", "note"] }))
         .sort((a,b) => b.date.localeCompare(a.date));
 
       document.getElementById("other-tx-list").innerHTML = filteredOtherTx.map(tx => `
@@ -1105,12 +1144,9 @@
       }).join("");
 
       const cAcc = document.getElementById("cash-acc-filter").value;
-      const cAct = document.getElementById("cash-tx-action-filter").value;
-      const cQ = document.getElementById("cash-tx-q").value.trim();
-      const cFrom = document.getElementById("cash-tx-from").value;
-      const cTo = document.getElementById("cash-tx-to").value;
+      const cQ = queryState.cash;
       const filteredCashTx = [...eng.cashTxArr]
-        .filter(t => matchTxFilters(t, { acc: cAcc, action: cAct, q: cQ, from: cFrom, to: cTo, searchFields: ["note"] }))
+        .filter(t => matchTxFilters(t, { acc: cAcc, action: cQ.action, q: cQ.q, from: cQ.from, to: cQ.to, searchFields: ["note"] }))
         .sort((a,b) => b.date.localeCompare(a.date));
 
       document.getElementById("cash-tx-list").innerHTML = filteredCashTx.map(tx => `
@@ -1265,15 +1301,21 @@
       document.getElementById("add-dialog").close();
     });
 
-    window.openEdit = function (kind, id) {
+        window.openEdit = function (kind, id) {
       const map = { stock: "stockTx", gold: "goldTx", other: "otherTx", cash: "cashTx" };
       const listKey = map[kind];
       const item = state[listKey]?.[id];
       if (!item) return;
       editingCtx = { kind, listKey, id };
       const fields = document.getElementById("edit-fields");
+      const accOpts = objToArr(state.accounts)
+        .map(a => `<option value="${a.id}" ${a.id === item.account_id ? "selected" : ""}>${a.name}</option>`)
+        .join("");
+      const accField = `<div><label>帳戶 Account</label><select name="account_id">${accOpts}</select></div>`;
+
       if (kind === "stock") {
         fields.innerHTML = `
+          ${accField}
           <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
           <div><label>代號 Ticker</label><input name="ticker" value="${item.ticker}" required /></div>
           <div><label>股數 Shares</label><input name="shares" type="number" step="any" value="${item.shares || 0}" /></div>
@@ -1284,6 +1326,7 @@
         `;
       } else if (kind === "gold") {
         fields.innerHTML = `
+          ${accField}
           <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
           <div><label>克數 Grams</label><input name="weight_g" type="number" step="any" value="${item.weight_g}" required /></div>
           <div><label>單價 Price/g</label><input name="price_per_g" type="number" step="any" value="${item.price_per_g}" required /></div>
@@ -1292,6 +1335,7 @@
         `;
       } else if (kind === "other") {
         fields.innerHTML = `
+          ${accField}
           <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
           <div><label>通路 Channel</label><input name="channel" value="${item.channel}" required /></div>
           <div><label>數量 Qty</label><input name="qty" type="number" step="any" value="${item.qty}" required /></div>
@@ -1301,6 +1345,7 @@
         `;
       } else {
         fields.innerHTML = `
+          ${accField}
           <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
           <div><label>金額 Amount</label><input name="amount" type="number" step="any" value="${item.amount}" required /></div>
           <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
@@ -1309,13 +1354,19 @@
       document.getElementById("edit-dialog").showModal();
     };
 
+### 2. `edit-form` 提交事件（把 `account_id` 一併更新到 Firebase）
+
+```js
     document.getElementById("edit-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!editingCtx) return;
       const fd = new FormData(e.target);
       const item = state[editingCtx.listKey]?.[editingCtx.id];
       if (!item) return;
-      const patch = { updatedAt: Date.now() };
+      const patch = {
+        account_id: fd.get("account_id") || item.account_id,
+        updatedAt: Date.now()
+      };
       if (editingCtx.kind === "stock") {
         patch.date = fd.get("date"); patch.ticker = String(fd.get("ticker")).trim().toUpperCase();
         patch.shares = Number(fd.get("shares") || 0);
@@ -1347,7 +1398,12 @@
       if (!confirm("確定刪除此帳戶？")) return;
       await remove(ref(db, dbPath(`accounts/${id}`)));
     };
-    window.delTx = (listKey, id) => remove(ref(db, dbPath(`${listKey}/${id}`)));
+    window.delTx = async (listKey, id) => {
+      const tx = state[listKey]?.[id];
+      const label = tx ? `${tx.date} ${tx.ticker || tx.channel || ACTION_LABELS[tx.action] || ""}`.trim() : id;
+      if (!confirm(`確定要刪除這筆明細嗎？\n${label}`)) return;
+      await remove(ref(db, dbPath(`${listKey}/${id}`)));
+    };
 
     window.saveAutoLock = (mins) => localStorage.setItem(AUTOLOCK_KEY, String(Math.max(1, Number(mins) || 3)));
     window.exportJson = () => {
@@ -1382,4 +1438,3 @@
   </script>
 </body>
 </html>
-```[cite: 8]
