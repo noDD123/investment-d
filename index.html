@@ -53,6 +53,7 @@
     input, select, textarea, button { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; background: #fff; }
     button.primary { background: var(--primary); color: #fff; border: 0; font-weight: 600; cursor: pointer; width: auto; padding: 8px 14px; }
     button.secondary { background: #eef2f7; color: var(--text); border: 0; cursor: pointer; width: auto; padding: 6px 10px; font-size: 12px; }
+    button.secondary:disabled { opacity: .45; cursor: not-allowed; }
     button.edit { background: #e8efff; color: var(--primary); border: 0; cursor: pointer; width: auto; padding: 4px 8px; font-size: 12px; margin-right: 4px; }
     button.danger { background: #fee2e2; color: var(--bad); border: 0; cursor: pointer; width: auto; padding: 4px 8px; font-size: 12px; }
     .muted { color: var(--muted); font-size: 12px; }
@@ -62,7 +63,7 @@
     .check-inline input { width: auto; margin: 0; }
     .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 9px; border-radius: 999px; background: #eef2f7; color: var(--text); }
     .pill.ok { background: #dcfce7; color: var(--ok); }
-    dialog { border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(640px, 94vw); }
+    dialog { border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(680px, 94vw); }
     dialog::backdrop { background: rgba(15, 23, 42, .45); }
 
     .gate {
@@ -117,7 +118,7 @@
   <div id="app-shell" class="hide">
     <header>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <h1>Investment</h1>
+        <h1>個人投資帳本 <span class="en">Investment Tracker</span></h1>
         <span id="sync-status" class="pill">連線中 Syncing...</span>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -415,7 +416,7 @@
       </form>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>帳戶名稱 Name</th><th>期初餘額 Initial Cash</th><th>操作 Actions</th></tr></thead>
+          <thead><tr><th>排序 Order</th><th>帳戶名稱 Name</th><th>期初餘額 Initial Cash</th><th>操作 Actions</th></tr></thead>
           <tbody id="accounts-admin-list"></tbody>
         </table>
       </div>
@@ -480,10 +481,10 @@
 
     const ZERO_STATE = {
       accounts: {
-        acc_self: { id: "acc_self", name: "自買證券戶 Self Brokerage", initial_cash: 0, actual_cash: 0 },
-        acc_dca_1: { id: "acc_dca_1", name: "定期定額戶 A DCA A", initial_cash: 0, actual_cash: 0 },
-        acc_dca_2: { id: "acc_dca_2", name: "定期定額戶 B DCA B", initial_cash: 0, actual_cash: 0 },
-        acc_gold: { id: "acc_gold", name: "黃金存摺帳戶 Gold Passbook", initial_cash: 0, actual_cash: 0 }
+        acc_self: { id: "acc_self", name: "自買證券戶 Self Brokerage", initial_cash: 0, actual_cash: 0, sort_order: 1 },
+        acc_dca_1: { id: "acc_dca_1", name: "定期定額戶 A DCA A", initial_cash: 0, actual_cash: 0, sort_order: 2 },
+        acc_dca_2: { id: "acc_dca_2", name: "定期定額戶 B DCA B", initial_cash: 0, actual_cash: 0, sort_order: 3 },
+        acc_gold: { id: "acc_gold", name: "黃金存摺帳戶 Gold Passbook", initial_cash: 0, actual_cash: 0, sort_order: 4 }
       },
       prices: { stock: {}, goldPerG: 0, other: {} },
       stockTx: {}, goldTx: {}, otherTx: {}, cashTx: {}
@@ -511,6 +512,32 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
     }
+
+    function sortAccounts(list) {
+      return [...list].sort((a, b) =>
+        (Number(a.sort_order ?? 999) - Number(b.sort_order ?? 999)) ||
+        String(a.name || "").localeCompare(String(b.name || ""), "zh-Hant")
+      );
+    }
+
+    window.moveAccount = async function (id, dir) {
+      const list = sortAccounts(objToArr(state.accounts));
+      const idx = list.findIndex(a => a.id === id);
+      const targetIdx = idx + dir;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= list.length) return;
+
+      const reordered = [...list];
+      const [picked] = reordered.splice(idx, 1);
+      reordered.splice(targetIdx, 0, picked);
+
+      const updates = {};
+      const now = Date.now();
+      reordered.forEach((acc, i) => {
+        updates[`accounts/${acc.id}/sort_order`] = i + 1;
+        updates[`accounts/${acc.id}/updatedAt`] = now;
+      });
+      await update(ref(db, dbPath("")), updates);
+    };
 
     async function derivePinHash(pin, saltHex) {
       const enc = new TextEncoder();
@@ -743,7 +770,8 @@
     }
 
     function computeEngine() {
-      const accounts = objToArr(state.accounts);
+      const accounts = sortAccounts(objToArr(state.accounts));
+      const accOrder = Object.fromEntries(accounts.map((a, i) => [a.id, i]));
       const accMap = Object.fromEntries(accounts.map(a => [a.id, a]));
       const cashBalance = Object.fromEntries(accounts.map(a => [a.id, Number(a.initial_cash || 0)]));
       const stockTxArr = objToArr(state.stockTx);
@@ -783,13 +811,15 @@
       }
 
       const today = new Date().toISOString().slice(0, 10);
-      const stockPositions = [...posMap.values()].map(p => {
-        const curPrice = Number(state.prices.stock?.[p.ticker] ?? p.avgCost);
-        const mv = p.shares * curPrice;
-        const flows = [...p.flows];
-        if (p.shares > 0) flows.push({ date: today, amount: mv });
-        return { ...p, curPrice, mv, unrealized: mv - p.totalCost, xirr: calcXIRR(flows) };
-      });
+      const stockPositions = [...posMap.values()]
+        .map(p => {
+          const curPrice = Number(state.prices.stock?.[p.ticker] ?? p.avgCost);
+          const mv = p.shares * curPrice;
+          const flows = [...p.flows];
+          if (p.shares > 0) flows.push({ date: today, amount: mv });
+          return { ...p, curPrice, mv, unrealized: mv - p.totalCost, xirr: calcXIRR(flows) };
+        })
+        .sort((a, b) => (accOrder[a.account_id] ?? 999) - (accOrder[b.account_id] ?? 999) || String(a.ticker).localeCompare(String(b.ticker)));
 
       const gMap = new Map();
       let goldRealized = 0;
@@ -812,10 +842,12 @@
           cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + net;
         }
       }
-      const goldPositions = [...gMap.values()].map(g => {
-        const mv = g.weight * Number(state.prices.goldPerG || 0);
-        return { ...g, mv, unrealized: mv - g.cost };
-      });
+      const goldPositions = [...gMap.values()]
+        .map(g => {
+          const mv = g.weight * Number(state.prices.goldPerG || 0);
+          return { ...g, mv, unrealized: mv - g.cost };
+        })
+        .sort((a, b) => (accOrder[a.account_id] ?? 999) - (accOrder[b.account_id] ?? 999) || String(a.channel).localeCompare(String(b.channel)));
 
       const oMap = new Map();
       let otherRealized = 0;
@@ -838,11 +870,13 @@
           cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + net;
         }
       }
-      const otherPositions = [...oMap.values()].map(o => {
-        const curPrice = Number(state.prices.other?.[o.channel] ?? o.avg);
-        const mv = o.qty * curPrice;
-        return { ...o, curPrice, mv, unrealized: mv - o.cost };
-      });
+      const otherPositions = [...oMap.values()]
+        .map(o => {
+          const curPrice = Number(state.prices.other?.[o.channel] ?? o.avg);
+          const mv = o.qty * curPrice;
+          return { ...o, curPrice, mv, unrealized: mv - o.cost };
+        })
+        .sort((a, b) => (accOrder[a.account_id] ?? 999) - (accOrder[b.account_id] ?? 999) || String(a.channel).localeCompare(String(b.channel)));
 
       for (const tx of cashTxArr) {
         const amt = Number(tx.amount || 0);
@@ -850,7 +884,7 @@
         else cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + amt;
       }
 
-      return { accounts, accMap, cashBalance, stockTxArr, goldTxArr, otherTxArr, cashTxArr, stockPositions, stockRealized, stockDivTotal, goldPositions, goldRealized, otherPositions, otherRealized };
+      return { accounts, accOrder, accMap, cashBalance, stockTxArr, goldTxArr, otherTxArr, cashTxArr, stockPositions, stockRealized, stockDivTotal, goldPositions, goldRealized, otherPositions, otherRealized };
     }
 
     function renderFilterOptions(accounts, otherTxArr) {
@@ -1172,8 +1206,12 @@
         </tr>
       `;
 
-      document.getElementById("accounts-admin-list").innerHTML = eng.accounts.map(a => `
+      document.getElementById("accounts-admin-list").innerHTML = eng.accounts.map((a, idx) => `
         <tr>
+          <td>
+            <button type="button" class="secondary" ${idx === 0 ? "disabled" : ""} onclick="moveAccount('${escAttr(a.id)}', -1)">↑</button>
+            <button type="button" class="secondary" ${idx === eng.accounts.length - 1 ? "disabled" : ""} onclick="moveAccount('${escAttr(a.id)}', 1)">↓</button>
+          </td>
           <td><input class="inline-input" style="width:220px;" type="text" value="${escAttr(a.name)}" onchange="updateAccName('${escAttr(a.id)}', this.value)" /></td>
           <td><input class="inline-input" type="number" step="any" value="${a.initial_cash}" onchange="updateAcc('${escAttr(a.id)}','initial_cash',this.value)" /></td>
           <td><button class="danger" onclick="delAccount('${escAttr(a.id)}')">刪除 Del</button></td>
@@ -1194,14 +1232,15 @@
       const initial_cash = Number(document.getElementById("acc-new-initial").value || 0);
       if (!name) return;
       const id = "acc_" + Date.now();
-      await set(ref(db, dbPath(`accounts/${id}`)), { id, name, initial_cash, actual_cash: initial_cash, updatedAt: Date.now() });
+      const sort_order = objToArr(state.accounts).length + 1;
+      await set(ref(db, dbPath(`accounts/${id}`)), { id, name, initial_cash, actual_cash: initial_cash, sort_order, updatedAt: Date.now() });
       document.getElementById("acc-new-name").value = "";
       document.getElementById("acc-new-initial").value = 0;
     });
 
     window.openAddModal = function (category, defaultAction) {
       addingCategory = category;
-      const accounts = objToArr(state.accounts);
+      const accounts = sortAccounts(objToArr(state.accounts));
       const accEl = document.getElementById("f-account");
       const actEl = document.getElementById("f-action");
       const titleEl = document.getElementById("add-dialog-title");
@@ -1312,7 +1351,7 @@
       if (!item) return;
       editingCtx = { kind, listKey, id };
       const fields = document.getElementById("edit-fields");
-      const accOpts = objToArr(state.accounts)
+      const accOpts = sortAccounts(objToArr(state.accounts))
         .map(a => `<option value="${escAttr(a.id)}" ${a.id === item.account_id ? "selected" : ""}>${escAttr(a.name)}</option>`)
         .join("");
       const accField = `<div><label>帳戶 Account</label><select name="account_id">${accOpts}</select></div>`;
