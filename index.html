@@ -117,7 +117,7 @@
   <div id="app-shell" class="hide">
     <header>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <h1>個人投資帳本 <span class="en">Investment Tracker</span></h1>
+        <h1>Investment</h1>
         <span id="sync-status" class="pill">連線中 Syncing...</span>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -132,14 +132,13 @@
         <div class="card">
           <h3 style="margin:0 0 6px;">各帳戶成本、餘額與對帳 <span class="en">Account Costs, Balances &amp; Reconciliation</span></h3>
           <p class="muted" style="margin:0 0 10px;">
-            總成本為該帳戶現存部位成本合計；帳戶餘額 Balance = 期初現金 Initial + 入金 Deposit − 出金 Withdraw − 買進扣款 Buy + 賣出淨額 Sell + 股利 Dividends ± 對帳調整 Adjust
+            總成本為該帳戶現存部位成本合計；總資產 = 總成本 + 帳戶餘額；帳戶餘額 Balance = 期初現金 Initial + 入金 Deposit − 出金 Withdraw − 買進扣款 Buy + 賣出淨額 Sell + 股利 Dividends ± 對帳調整 Adjust
           </p>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>帳戶 Account</th><th>總成本 Total Cost</th><th>帳戶餘額 Balance</th>
-                  <th>庫存市值 Market Value</th><th>總資產 Total Assets</th>
+                  <th>帳戶 Account</th><th>總成本 Total Cost</th><th>帳戶餘額 Balance</th><th>總資產 Total Assets</th>
                 </tr>
               </thead>
               <tbody id="summary-accounts"></tbody>
@@ -968,12 +967,12 @@
       const totalCostAll = stockCost + goldCost + otherCost;
       const totalMvAll = stockMv + goldMv + otherMv;
       const totalCash = Object.values(eng.cashBalance).reduce((s, v) => s + v, 0);
-      const totalAssets = totalCash + totalMvAll;
+      const totalAssets = totalCostAll + totalCash;
       const totalUnreal = stockUnreal + goldUnreal + otherUnreal;
       const totalRealized = eng.stockRealized + eng.goldRealized + eng.otherRealized;
 
       document.getElementById("summary-kpis").innerHTML = `
-        <div class="card"><div class="kpi-label">總資產 Total Assets</div><div class="kpi-val">${fmt(totalAssets)}</div></div>
+        <div class="card"><div class="kpi-label">總資產 Total Assets (Cost + Cash)</div><div class="kpi-val">${fmt(totalAssets)}</div></div>
         <div class="card"><div class="kpi-label">帳戶餘額總額 Cash Balance</div><div class="kpi-val">${fmt(totalCash)}</div></div>
         <div class="card"><div class="kpi-label">未實現損益 Unrealized P&amp;L</div><div class="kpi-val ${totalUnreal>=0?'pos':'neg'}">${fmt(totalUnreal)}</div></div>
         <div class="card"><div class="kpi-label">已實現＋股利 Realized &amp; Div</div><div class="kpi-val ${(totalRealized+eng.stockDivTotal)>=0?'pos':'neg'}">${fmt(totalRealized + eng.stockDivTotal)}</div></div>
@@ -984,14 +983,11 @@
         const cost = eng.stockPositions.filter(p => p.account_id === a.id).reduce((s, p) => s + p.totalCost, 0)
                  + eng.goldPositions.filter(g => g.account_id === a.id).reduce((s, g) => s + g.cost, 0)
                  + eng.otherPositions.filter(o => o.account_id === a.id).reduce((s, o) => s + o.cost, 0);
-        const mv = eng.stockPositions.filter(p => p.account_id === a.id).reduce((s, p) => s + p.mv, 0)
-                 + eng.goldPositions.filter(g => g.account_id === a.id).reduce((s, g) => s + g.mv, 0)
-                 + eng.otherPositions.filter(o => o.account_id === a.id).reduce((s, o) => s + o.mv, 0);
-        return `<tr><td>${escAttr(a.name)}</td><td>${fmt(cost)}</td><td>${fmt(cash)}</td><td>${fmt(mv)}</td><td><strong>${fmt(cash + mv)}</strong></td></tr>`;
+        return `<tr><td>${escAttr(a.name)}</td><td>${fmt(cost)}</td><td>${fmt(cash)}</td><td><strong>${fmt(cost + cash)}</strong></td></tr>`;
       }).join("");
 
       document.getElementById("summary-accounts-foot").innerHTML = `
-        <tr><td>合計 Total</td><td>${fmt(totalCostAll)}</td><td>${fmt(totalCash)}</td><td>${fmt(totalMvAll)}</td><td>${fmt(totalAssets)}</td></tr>
+        <tr><td>合計 Total</td><td>${fmt(totalCostAll)}</td><td>${fmt(totalCash)}</td><td>${fmt(totalAssets)}</td></tr>
       `;
 
       document.getElementById("summary-classes").innerHTML = `
@@ -1142,10 +1138,11 @@
       document.getElementById("accounts-config-list").innerHTML = eng.accounts.map(a => {
         const bal = eng.cashBalance[a.id] || 0;
         const actual = Number(a.actual_cash ?? bal);
-        const diff = bal - actual;
+        const rawDiff = bal - actual;
+        const diff = Math.abs(rawDiff) < 1 ? 0 : rawDiff;
         return `<tr>
           <td>${escAttr(a.name)}</td><td><strong>${fmt(bal)}</strong></td>
-          <td><input class="inline-input" type="number" value="${actual}" onchange="updateAcc('${escAttr(a.id)}','actual_cash',this.value)" /></td>
+          <td><input class="inline-input" type="number" step="any" value="${actual}" onchange="updateAcc('${escAttr(a.id)}','actual_cash',this.value)" /></td>
           <td class="${diff===0?'pos':'neg'}">${fmt(diff)}</td>
         </tr>`;
       }).join("");
