@@ -505,6 +505,13 @@
     function fmt(n) { return Number(n || 0).toLocaleString("zh-Hant-TW", { maximumFractionDigits: 0 }); }
     function pct(pnl, cost) { return cost > 0 ? ((pnl / cost) * 100).toFixed(1) + "%" : "—"; }
     function objToArr(obj) { return obj && typeof obj === "object" ? Object.values(obj) : []; }
+    function escAttr(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
 
     async function derivePinHash(pin, saltHex) {
       const enc = new TextEncoder();
@@ -848,7 +855,7 @@
     }
 
     function renderFilterOptions(accounts, otherTxArr) {
-      const opts = `<option value="ALL">全部帳戶 All Accounts</option>` + accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+      const opts = `<option value="ALL">全部帳戶 All Accounts</option>` + accounts.map(a => `<option value="${escAttr(a.id)}">${escAttr(a.name)}</option>`).join("");
       for (const id of ["stock-acc-filter", "gold-tx-acc-filter", "other-tx-acc-filter", "cash-acc-filter"]) {
         const el = document.getElementById(id);
         const cur = el.value || "ALL";
@@ -858,7 +865,7 @@
       const channels = [...new Set(otherTxArr.map(t => t.channel).filter(Boolean))];
       const oEl = document.getElementById("other-channel-filter");
       const oCur = oEl.value || "ALL";
-      oEl.innerHTML = `<option value="ALL">全部通路 All Channels</option>` + channels.map(c => `<option value="${c}">${c}</option>`).join("");
+      oEl.innerHTML = `<option value="ALL">全部通路 All Channels</option>` + channels.map(c => `<option value="${escAttr(c)}">${escAttr(c)}</option>`).join("");
       oEl.value = channels.includes(oCur) ? oCur : "ALL";
     }
 
@@ -980,7 +987,7 @@
         const mv = eng.stockPositions.filter(p => p.account_id === a.id).reduce((s, p) => s + p.mv, 0)
                  + eng.goldPositions.filter(g => g.account_id === a.id).reduce((s, g) => s + g.mv, 0)
                  + eng.otherPositions.filter(o => o.account_id === a.id).reduce((s, o) => s + o.mv, 0);
-        return `<tr><td>${a.name}</td><td>${fmt(cost)}</td><td>${fmt(cash)}</td><td>${fmt(mv)}</td><td><strong>${fmt(cash + mv)}</strong></td></tr>`;
+        return `<tr><td>${escAttr(a.name)}</td><td>${fmt(cost)}</td><td>${fmt(cash)}</td><td>${fmt(mv)}</td><td><strong>${fmt(cash + mv)}</strong></td></tr>`;
       }).join("");
 
       document.getElementById("summary-accounts-foot").innerHTML = `
@@ -1008,9 +1015,9 @@
         .filter(p => (sAcc === "ALL" || p.account_id === sAcc) && (sClosed || p.shares > 0))
         .map(p => `
           <tr>
-            <td>${eng.accMap[p.account_id]?.name || p.account_id}</td>
-            <td><strong>${p.ticker}</strong></td><td>${fmt(p.shares)}</td><td>${p.avgCost.toFixed(2)}</td><td>${fmt(p.totalCost)}</td>
-            <td><input class="inline-input" type="number" step="any" value="${p.curPrice}" onchange="setStockPrice('${p.ticker}', this.value)" /></td>
+            <td>${escAttr(eng.accMap[p.account_id]?.name || p.account_id)}</td>
+            <td><strong>${escAttr(p.ticker)}</strong></td><td>${fmt(p.shares)}</td><td>${p.avgCost.toFixed(2)}</td><td>${fmt(p.totalCost)}</td>
+            <td><input class="inline-input" type="number" step="any" value="${p.curPrice}" onchange="setStockPrice('${escAttr(p.ticker)}', this.value)" /></td>
             <td>${fmt(p.mv)}</td>
             <td class="${p.unrealized>=0?'pos':'neg'}">${fmt(p.unrealized)}</td>
             <td class="${p.unrealized>=0?'pos':'neg'}">${pct(p.unrealized, p.totalCost)}</td>
@@ -1027,12 +1034,12 @@
 
       document.getElementById("stock-tx-list").innerHTML = filteredStockTx.map(tx => `
           <tr>
-            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td><td>${tx.ticker}</td>
+            <td>${escAttr(tx.date)}</td><td>${escAttr(eng.accMap[tx.account_id]?.name || tx.account_id)}</td><td>${escAttr(tx.ticker)}</td>
             <td>${ACTION_LABELS[tx.action] || tx.action}</td><td>${fmt(tx.shares)}</td><td>${tx.cash_div ?? tx.price}</td>
-            <td>${fmt(tx.fee)}</td><td>${fmt(tx.tax || 0)}</td><td>${tx.note || ""}</td>
+            <td>${fmt(tx.fee)}</td><td>${fmt(tx.tax || 0)}</td><td>${escAttr(tx.note || "")}</td>
             <td>
-              <button class="edit" onclick="openEdit('stock','${tx.id}')">編輯 Edit</button>
-              <button class="danger" onclick="delTx('stockTx','${tx.id}')">刪除 Del</button>
+              <button class="edit" onclick="openEdit('stock','${escAttr(tx.id)}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('stockTx','${escAttr(tx.id)}')">刪除 Del</button>
             </td>
           </tr>
         `).join("");
@@ -1055,7 +1062,7 @@
         .filter(g => (gCh === "ALL" || g.channel === gCh) && (gClosed || g.weight > 0))
         .map(g => `
           <tr>
-            <td>${eng.accMap[g.account_id]?.name || g.account_id}</td>
+            <td>${escAttr(eng.accMap[g.account_id]?.name || g.account_id)}</td>
             <td>${CHANNEL_LABELS[g.channel] || g.channel}</td>
             <td>${g.weight} g</td><td>${g.avg.toFixed(1)}</td><td>${fmt(g.cost)}</td><td>${fmt(g.mv)}</td>
             <td class="${g.unrealized>=0?'pos':'neg'}">${fmt(g.unrealized)}</td>
@@ -1071,12 +1078,12 @@
 
       document.getElementById("gold-tx-list").innerHTML = filteredGoldTx.map(tx => `
           <tr>
-            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td>
+            <td>${escAttr(tx.date)}</td><td>${escAttr(eng.accMap[tx.account_id]?.name || tx.account_id)}</td>
             <td>${CHANNEL_LABELS[tx.channel] || tx.channel}</td><td>${ACTION_LABELS[tx.action] || tx.action}</td>
-            <td>${tx.weight_g} g</td><td>${tx.price_per_g}</td><td>${fmt(tx.fee)}</td><td>${tx.note || ""}</td>
+            <td>${tx.weight_g} g</td><td>${tx.price_per_g}</td><td>${fmt(tx.fee)}</td><td>${escAttr(tx.note || "")}</td>
             <td>
-              <button class="edit" onclick="openEdit('gold','${tx.id}')">編輯 Edit</button>
-              <button class="danger" onclick="delTx('goldTx','${tx.id}')">刪除 Del</button>
+              <button class="edit" onclick="openEdit('gold','${escAttr(tx.id)}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('goldTx','${escAttr(tx.id)}')">刪除 Del</button>
             </td>
           </tr>
         `).join("");
@@ -1096,9 +1103,9 @@
         .filter(o => (oCh === "ALL" || o.channel === oCh) && (oClosed || o.qty > 0))
         .map(o => `
           <tr>
-            <td>${eng.accMap[o.account_id]?.name || o.account_id}</td>
-            <td><strong>${o.channel}</strong></td><td>${o.avg.toFixed(2)}</td><td>${fmt(o.qty)}</td><td>${fmt(o.cost)}</td>
-            <td><input class="inline-input" type="number" step="any" value="${o.curPrice}" onchange="setOtherPrice('${o.channel.replace(/'/g,"\\'")}', this.value)" /></td>
+            <td>${escAttr(eng.accMap[o.account_id]?.name || o.account_id)}</td>
+            <td><strong>${escAttr(o.channel)}</strong></td><td>${o.avg.toFixed(2)}</td><td>${fmt(o.qty)}</td><td>${fmt(o.cost)}</td>
+            <td><input class="inline-input" type="number" step="any" value="${o.curPrice}" onchange="setOtherPrice('${escAttr(o.channel)}', this.value)" /></td>
             <td>${fmt(o.mv)}</td>
             <td class="${o.unrealized>=0?'pos':'neg'}">${fmt(o.unrealized)}</td>
             <td class="${o.unrealized>=0?'pos':'neg'}">${pct(o.unrealized, o.cost)}</td>
@@ -1113,12 +1120,12 @@
 
       document.getElementById("other-tx-list").innerHTML = filteredOtherTx.map(tx => `
           <tr>
-            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td>
-            <td>${tx.channel}</td><td>${ACTION_LABELS[tx.action] || tx.action}</td>
-            <td>${fmt(tx.qty)}</td><td>${tx.price}</td><td>${fmt(tx.fee)}</td><td>${tx.note || ""}</td>
+            <td>${escAttr(tx.date)}</td><td>${escAttr(eng.accMap[tx.account_id]?.name || tx.account_id)}</td>
+            <td>${escAttr(tx.channel)}</td><td>${ACTION_LABELS[tx.action] || tx.action}</td>
+            <td>${fmt(tx.qty)}</td><td>${tx.price}</td><td>${fmt(tx.fee)}</td><td>${escAttr(tx.note || "")}</td>
             <td>
-              <button class="edit" onclick="openEdit('other','${tx.id}')">編輯 Edit</button>
-              <button class="danger" onclick="delTx('otherTx','${tx.id}')">刪除 Del</button>
+              <button class="edit" onclick="openEdit('other','${escAttr(tx.id)}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('otherTx','${escAttr(tx.id)}')">刪除 Del</button>
             </td>
           </tr>
         `).join("");
@@ -1137,8 +1144,8 @@
         const actual = Number(a.actual_cash ?? bal);
         const diff = bal - actual;
         return `<tr>
-          <td>${a.name}</td><td><strong>${fmt(bal)}</strong></td>
-          <td><input class="inline-input" type="number" value="${actual}" onchange="updateAcc('${a.id}','actual_cash',this.value)" /></td>
+          <td>${escAttr(a.name)}</td><td><strong>${fmt(bal)}</strong></td>
+          <td><input class="inline-input" type="number" value="${actual}" onchange="updateAcc('${escAttr(a.id)}','actual_cash',this.value)" /></td>
           <td class="${diff===0?'pos':'neg'}">${fmt(diff)}</td>
         </tr>`;
       }).join("");
@@ -1151,11 +1158,11 @@
 
       document.getElementById("cash-tx-list").innerHTML = filteredCashTx.map(tx => `
           <tr>
-            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td>
-            <td>${ACTION_LABELS[tx.action] || tx.action}</td><td>${fmt(tx.amount)}</td><td>${tx.note || ""}</td>
+            <td>${escAttr(tx.date)}</td><td>${escAttr(eng.accMap[tx.account_id]?.name || tx.account_id)}</td>
+            <td>${ACTION_LABELS[tx.action] || tx.action}</td><td>${fmt(tx.amount)}</td><td>${escAttr(tx.note || "")}</td>
             <td>
-              <button class="edit" onclick="openEdit('cash','${tx.id}')">編輯 Edit</button>
-              <button class="danger" onclick="delTx('cashTx','${tx.id}')">刪除 Del</button>
+              <button class="edit" onclick="openEdit('cash','${escAttr(tx.id)}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('cashTx','${escAttr(tx.id)}')">刪除 Del</button>
             </td>
           </tr>
         `).join("");
@@ -1170,9 +1177,9 @@
 
       document.getElementById("accounts-admin-list").innerHTML = eng.accounts.map(a => `
         <tr>
-          <td><input class="inline-input" style="width:220px;" type="text" value="${a.name}" onchange="updateAccName('${a.id}', this.value)" /></td>
-          <td><input class="inline-input" type="number" step="any" value="${a.initial_cash}" onchange="updateAcc('${a.id}','initial_cash',this.value)" /></td>
-          <td><button class="danger" onclick="delAccount('${a.id}')">刪除 Del</button></td>
+          <td><input class="inline-input" style="width:220px;" type="text" value="${escAttr(a.name)}" onchange="updateAccName('${escAttr(a.id)}', this.value)" /></td>
+          <td><input class="inline-input" type="number" step="any" value="${a.initial_cash}" onchange="updateAcc('${escAttr(a.id)}','initial_cash',this.value)" /></td>
+          <td><button class="danger" onclick="delAccount('${escAttr(a.id)}')">刪除 Del</button></td>
         </tr>
       `).join("");
     }
@@ -1201,7 +1208,7 @@
       const accEl = document.getElementById("f-account");
       const actEl = document.getElementById("f-action");
       const titleEl = document.getElementById("add-dialog-title");
-      accEl.innerHTML = accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+      accEl.innerHTML = accounts.map(a => `<option value="${escAttr(a.id)}">${escAttr(a.name)}</option>`).join("");
       document.getElementById("f-date").value = new Date().toISOString().slice(0, 10);
       document.getElementById("f-fee").value = 0;
       document.getElementById("f-note").value = "";
@@ -1301,7 +1308,7 @@
       document.getElementById("add-dialog").close();
     });
 
-        window.openEdit = function (kind, id) {
+    window.openEdit = function (kind, id) {
       const map = { stock: "stockTx", gold: "goldTx", other: "otherTx", cash: "cashTx" };
       const listKey = map[kind];
       const item = state[listKey]?.[id];
@@ -1309,55 +1316,51 @@
       editingCtx = { kind, listKey, id };
       const fields = document.getElementById("edit-fields");
       const accOpts = objToArr(state.accounts)
-        .map(a => `<option value="${a.id}" ${a.id === item.account_id ? "selected" : ""}>${a.name}</option>`)
+        .map(a => `<option value="${escAttr(a.id)}" ${a.id === item.account_id ? "selected" : ""}>${escAttr(a.name)}</option>`)
         .join("");
       const accField = `<div><label>帳戶 Account</label><select name="account_id">${accOpts}</select></div>`;
 
       if (kind === "stock") {
         fields.innerHTML = `
           ${accField}
-          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
-          <div><label>代號 Ticker</label><input name="ticker" value="${item.ticker}" required /></div>
-          <div><label>股數 Shares</label><input name="shares" type="number" step="any" value="${item.shares || 0}" /></div>
-          <div><label>價格/股利 Price/Div</label><input name="price" type="number" step="any" value="${item.cash_div ?? item.price ?? 0}" /></div>
-          <div><label>手續費 Fee</label><input name="fee" type="number" step="any" value="${item.fee || 0}" /></div>
-          <div><label>稅額 Tax</label><input name="tax" type="number" step="any" value="${item.tax || 0}" /></div>
-          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+          <div><label>日期 Date</label><input name="date" type="date" value="${escAttr(item.date)}" required /></div>
+          <div><label>代號 Ticker</label><input name="ticker" value="${escAttr(item.ticker)}" required /></div>
+          <div><label>股數 Shares</label><input name="shares" type="number" step="any" value="${escAttr(item.shares || 0)}" /></div>
+          <div><label>價格/股利 Price/Div</label><input name="price" type="number" step="any" value="${escAttr(item.cash_div ?? item.price ?? 0)}" /></div>
+          <div><label>手續費 Fee</label><input name="fee" type="number" step="any" value="${escAttr(item.fee || 0)}" /></div>
+          <div><label>稅額 Tax</label><input name="tax" type="number" step="any" value="${escAttr(item.tax || 0)}" /></div>
+          <div><label>備註 Note</label><input name="note" value="${escAttr(item.note || "")}" /></div>
         `;
       } else if (kind === "gold") {
         fields.innerHTML = `
           ${accField}
-          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
-          <div><label>克數 Grams</label><input name="weight_g" type="number" step="any" value="${item.weight_g}" required /></div>
-          <div><label>單價 Price/g</label><input name="price_per_g" type="number" step="any" value="${item.price_per_g}" required /></div>
-          <div><label>加工/手續費 Fee</label><input name="fee" type="number" step="any" value="${item.fee || 0}" /></div>
-          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+          <div><label>日期 Date</label><input name="date" type="date" value="${escAttr(item.date)}" required /></div>
+          <div><label>克數 Grams</label><input name="weight_g" type="number" step="any" value="${escAttr(item.weight_g)}" required /></div>
+          <div><label>單價 Price/g</label><input name="price_per_g" type="number" step="any" value="${escAttr(item.price_per_g)}" required /></div>
+          <div><label>加工/手續費 Fee</label><input name="fee" type="number" step="any" value="${escAttr(item.fee || 0)}" /></div>
+          <div><label>備註 Note</label><input name="note" value="${escAttr(item.note || "")}" /></div>
         `;
       } else if (kind === "other") {
         fields.innerHTML = `
           ${accField}
-          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
-          <div><label>通路 Channel</label><input name="channel" value="${item.channel}" required /></div>
-          <div><label>數量 Qty</label><input name="qty" type="number" step="any" value="${item.qty}" required /></div>
-          <div><label>單價 Price</label><input name="price" type="number" step="any" value="${item.price}" required /></div>
-          <div><label>手續費 Fee</label><input name="fee" type="number" step="any" value="${item.fee || 0}" /></div>
-          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+          <div><label>日期 Date</label><input name="date" type="date" value="${escAttr(item.date)}" required /></div>
+          <div><label>通路 Channel</label><input name="channel" value="${escAttr(item.channel)}" required /></div>
+          <div><label>數量 Qty</label><input name="qty" type="number" step="any" value="${escAttr(item.qty)}" required /></div>
+          <div><label>單價 Price</label><input name="price" type="number" step="any" value="${escAttr(item.price)}" required /></div>
+          <div><label>手續費 Fee</label><input name="fee" type="number" step="any" value="${escAttr(item.fee || 0)}" /></div>
+          <div><label>備註 Note</label><input name="note" value="${escAttr(item.note || "")}" /></div>
         `;
       } else {
         fields.innerHTML = `
           ${accField}
-          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
-          <div><label>金額 Amount</label><input name="amount" type="number" step="any" value="${item.amount}" required /></div>
-          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+          <div><label>日期 Date</label><input name="date" type="date" value="${escAttr(item.date)}" required /></div>
+          <div><label>金額 Amount</label><input name="amount" type="number" step="any" value="${escAttr(item.amount)}" required /></div>
+          <div><label>備註 Note</label><input name="note" value="${escAttr(item.note || "")}" /></div>
         `;
       }
       document.getElementById("edit-dialog").showModal();
     };
-```[cite: 7]
 
-### 2. `edit-form` 提交事件（把 `account_id` 一併更新到 Firebase）
-
-```js
     document.getElementById("edit-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!editingCtx) return;
