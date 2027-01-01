@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>個人投資帳本 Investment Tracker</title>
   <style>
     :root {
@@ -45,7 +46,7 @@
     button.edit { background: #e8efff; color: var(--primary); border: 0; cursor: pointer; width: auto; padding: 4px 8px; font-size: 12px; margin-right: 4px; }
     button.danger { background: #fee2e2; color: var(--bad); border: 0; cursor: pointer; width: auto; padding: 4px 8px; font-size: 12px; }
     .muted { color: var(--muted); font-size: 12px; }
-    .hide { display: none; }
+    .hide { display: none !important; }
     .inline-input { width: 108px; padding: 4px 6px; font-size: 12px; }
     .check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
     .check-inline input { width: auto; margin: 0; }
@@ -54,7 +55,6 @@
     dialog { border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(640px, 94vw); }
     dialog::backdrop { background: rgba(15, 23, 42, .45); }
 
-    /* 閘門遮罩（Auth / PIN Lock） */
     .gate {
       position: fixed; inset: 0; z-index: 50; background: var(--bg);
       display: flex; align-items: center; justify-content: center; padding: 16px;
@@ -63,7 +63,6 @@
   </style>
 </head>
 <body>
-  <!-- 閘門：Firebase Config / Google 登入 / 裝置密碼鎖 -->
   <div id="gate-overlay" class="gate">
     <div class="gate-card" id="gate-config">
       <h2 style="margin:0 0 6px;">連線 Firebase <span class="en">Connect Cloud</span></h2>
@@ -105,7 +104,6 @@
     </div>
   </div>
 
-  <!-- 主畫面（解鎖前以 aria-hidden 隱藏） -->
   <div id="app-shell" class="hide">
     <header>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -119,7 +117,6 @@
     </header>
 
     <main class="container">
-      <!-- 總頁 Summary -->
       <section id="view-summary">
         <div class="grid" id="summary-kpis"></div>
         <div class="card">
@@ -149,7 +146,6 @@
         </div>
       </section>
 
-      <!-- 股票 Stocks -->
       <section id="view-stocks" class="hide">
         <div class="card">
           <div class="toolbar">
@@ -189,7 +185,6 @@
         </div>
       </section>
 
-      <!-- 黃金 Gold -->
       <section id="view-gold" class="hide">
         <div class="card">
           <div class="toolbar">
@@ -237,7 +232,6 @@
         </div>
       </section>
 
-      <!-- 其他投資 Other -->
       <section id="view-other" class="hide">
         <div class="card">
           <div class="toolbar">
@@ -275,7 +269,6 @@
         </div>
       </section>
 
-      <!-- 帳戶對帳 Accounts -->
       <section id="view-accounts" class="hide">
         <div class="card">
           <div class="toolbar">
@@ -310,7 +303,6 @@
         </div>
       </section>
 
-      <!-- 設定 Settings -->
       <section id="view-settings" class="hide">
         <div class="card">
           <h3 style="margin:0 0 8px;">帳號、安全鎖與備份 <span class="en">Auth, Security &amp; Backup</span></h3>
@@ -323,6 +315,7 @@
           </div>
           <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
             <button class="secondary" onclick="changePinPrompt()">變更自訂密碼 Change PIN</button>
+            <button class="secondary" onclick="resetPinVault()">重設本機密碼鎖 Reset PIN</button>
             <button class="secondary" onclick="openConfigGate()">重設 Firebase 設定 Config</button>
             <label class="secondary" style="text-align:center; cursor:pointer;">
               匯入 JSON Import
@@ -335,7 +328,6 @@
       </section>
     </main>
 
-    <!-- 帳戶後台管理彈窗 -->
     <dialog id="admin-dialog">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h3 style="margin:0;">帳戶後台管理 <span class="en">Account Admin</span></h3>
@@ -354,7 +346,6 @@
       </div>
     </dialog>
 
-    <!-- 新增記錄 Dialog -->
     <dialog id="add-dialog">
       <h3 id="add-dialog-title" style="margin:0 0 10px;">新增記錄 <span class="en">Add Record</span></h3>
       <form id="add-form">
@@ -375,7 +366,6 @@
       </form>
     </dialog>
 
-    <!-- 編輯明細 Dialog -->
     <dialog id="edit-dialog">
       <h3 style="margin:0 0 10px;">編輯明細 <span class="en">Edit Record</span></h3>
       <form id="edit-form">
@@ -425,14 +415,13 @@
 
     let state = structuredClone(ZERO_STATE);
     let auth = null, db = null, currentUser = null, unsubDb = null;
-    let isUnlocked = false, pinMode = "unlock", addingCategory = "stock", editingCtx = null;
+    let isUnlocked = false, sessionUnlockedUid = null, pinMode = "unlock", addingCategory = "stock", editingCtx = null;
     let idleTimer = null;
 
     function fmt(n) { return Number(n || 0).toLocaleString("zh-Hant-TW", { maximumFractionDigits: 0 }); }
     function pct(pnl, cost) { return cost > 0 ? ((pnl / cost) * 100).toFixed(1) + "%" : "—"; }
     function objToArr(obj) { return obj && typeof obj === "object" ? Object.values(obj) : []; }
 
-    // --- PIN 雜湊（PBKDF2 + Salt）---
     async function derivePinHash(pin, saltHex) {
       const enc = new TextEncoder();
       const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
@@ -446,23 +435,41 @@
     }
 
     function showGatePanel(panelId) {
-      document.getElementById("gate-overlay").classList.remove("hide");
-      document.getElementById("app-shell").classList.add("hide");
+      const gate = document.getElementById("gate-overlay");
+      const shell = document.getElementById("app-shell");
+      gate.classList.remove("hide");
+      gate.style.display = "flex";
+      shell.classList.add("hide");
+      shell.style.display = "none";
+
       for (const id of ["gate-config", "gate-auth", "gate-pin"]) {
-        document.getElementById(id).classList.toggle("hide", id !== panelId);
+        const el = document.getElementById(id);
+        const match = id === panelId;
+        el.classList.toggle("hide", !match);
+        el.style.display = match ? "block" : "none";
       }
     }
 
     function openAppShell() {
       isUnlocked = true;
-      document.getElementById("gate-overlay").classList.add("hide");
-      document.getElementById("app-shell").classList.remove("hide");
+      sessionUnlockedUid = currentUser?.uid || null;
+      const gate = document.getElementById("gate-overlay");
+      const shell = document.getElementById("app-shell");
+      gate.classList.add("hide");
+      gate.style.display = "none";
+      shell.classList.remove("hide");
+      shell.style.display = "block";
       resetIdleTimer();
-      render();
+      try {
+        render();
+      } catch (err) {
+        console.error("render error:", err);
+      }
     }
 
     window.lockApp = function () {
       isUnlocked = false;
+      sessionUnlockedUid = null;
       if (!currentUser) return showGatePanel("gate-auth");
       preparePinGate("unlock");
       showGatePanel("gate-pin");
@@ -478,7 +485,9 @@
       document.getElementById("pin-desc").textContent = isSetup
         ? "首次使用請設定自訂密碼，之後每次開啟或離開都會要求輸入。"
         : "防止手機或電腦被隨手點開查看。";
-      document.getElementById("pin-confirm-wrap").classList.toggle("hide", !isSetup);
+      const confirmWrap = document.getElementById("pin-confirm-wrap");
+      confirmWrap.classList.toggle("hide", !isSetup);
+      confirmWrap.style.display = isSetup ? "block" : "none";
       document.getElementById("pin-submit-btn").textContent = isSetup ? "設定並解鎖 Set & Unlock" : "解鎖 Unlock";
       document.getElementById("pin-input").value = "";
       document.getElementById("pin-confirm").value = "";
@@ -487,26 +496,42 @@
 
     document.getElementById("pin-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const pin = document.getElementById("pin-input").value;
       const errEl = document.getElementById("pin-err");
-      const savedRaw = localStorage.getItem(PIN_KEY);
+      const btn = document.getElementById("pin-submit-btn");
+      errEl.textContent = "";
+      btn.disabled = true;
+      try {
+        const pin = document.getElementById("pin-input").value;
+        const savedRaw = localStorage.getItem(PIN_KEY);
 
-      if (pinMode === "setup" || !savedRaw) {
-        const confirmPin = document.getElementById("pin-confirm").value;
-        if (pin !== confirmPin) { errEl.textContent = "兩次密碼不一致"; return; }
-        const salt = randomSalt();
-        const hash = await derivePinHash(pin, salt);
-        localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash }));
+        if (pinMode === "setup" || !savedRaw) {
+          const confirmPin = document.getElementById("pin-confirm").value;
+          if (pin !== confirmPin) { errEl.textContent = "兩次密碼不一致"; return; }
+          const salt = randomSalt();
+          const hash = await derivePinHash(pin, salt);
+          localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash }));
+          openAppShell();
+          return;
+        }
+        const saved = JSON.parse(savedRaw);
+        const hash = await derivePinHash(pin, saved.salt);
+        if (hash !== saved.hash) { errEl.textContent = "密碼錯誤 Incorrect passcode"; return; }
         openAppShell();
-        return;
+      } catch (err) {
+        errEl.textContent = "解鎖失敗：" + (err?.message || String(err));
+      } finally {
+        btn.disabled = false;
       }
-      const saved = JSON.parse(savedRaw);
-      const hash = await derivePinHash(pin, saved.salt);
-      if (hash !== saved.hash) { errEl.textContent = "密碼錯誤 Incorrect passcode"; return; }
-      openAppShell();
     });
 
     window.changePinPrompt = function () { preparePinGate("setup"); showGatePanel("gate-pin"); };
+    window.resetPinVault = function () {
+      localStorage.removeItem(PIN_KEY);
+      sessionUnlockedUid = null;
+      isUnlocked = false;
+      preparePinGate("setup");
+      showGatePanel("gate-pin");
+    };
 
     function resetIdleTimer() {
       clearTimeout(idleTimer);
@@ -518,7 +543,6 @@
       if (document.hidden && currentUser && isUnlocked) lockApp();
     });
 
-    // --- Firebase 初始化與同步 ---
     window.openConfigGate = function () {
       document.getElementById("cfg-json").value = localStorage.getItem(CFG_KEY) || "";
       document.getElementById("cfg-err").textContent = "";
@@ -549,6 +573,7 @@
     window.signOutCloud = async function () {
       if (unsubDb) { unsubDb(); unsubDb = null; }
       isUnlocked = false;
+      sessionUnlockedUid = null;
       if (auth) await signOut(auth);
       showGatePanel("gate-auth");
     };
@@ -563,12 +588,13 @@
         if (unsubDb) { unsubDb(); unsubDb = null; }
         if (!user) {
           isUnlocked = false;
+          sessionUnlockedUid = null;
           showGatePanel("gate-auth");
           return;
         }
         document.getElementById("user-info").textContent = `已登入 Google：${user.email || user.uid}（UID: ${user.uid}）`;
         startRealtimeSync(user.uid);
-        if (!isUnlocked) {
+        if (!isUnlocked || sessionUnlockedUid !== user.uid) {
           preparePinGate("unlock");
           showGatePanel("gate-pin");
         }
@@ -609,7 +635,6 @@
 
     function dbPath(sub) { return `users/${currentUser.uid}/${sub}`; }
 
-    // --- 計算引擎 ---
     function calcXIRR(flows) {
       if (!flows || flows.length < 2) return null;
       if (!flows.some(f => f.amount > 0) || !flows.some(f => f.amount < 0)) return null;
@@ -917,7 +942,6 @@
       `).join("");
     }
 
-    // --- 互動與寫入 ---
     window.switchTab = function (tab) {
       document.querySelectorAll("main > section").forEach(s => s.classList.add("hide"));
       document.getElementById("view-" + tab).classList.remove("hide");
