@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>個人投資帳本 Investment Tracker</title>
+  <style>
+    :root {
+      --bg: #f5f7fb; --card: #ffffff; --text: #18202c; --muted: #5c6b7f;
+      --primary: #1d4ed8; --primary-soft: #e8efff; --ok: #0f766e; --bad: #b91c1c; --line: #dbe2ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg); color: var(--text); padding-bottom: 82px;
+    }
+    header {
+      position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.94); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 17px; }
+    .en { color: var(--muted); font-weight: 500; font-size: 0.86em; margin-left: 4px; }
+    .container { max-width: 1160px; margin: 16px auto; padding: 0 14px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .toolbar > * { width: auto; }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .pos { color: var(--ok); } .neg { color: var(--bad); }
+    .tabs {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; background: #fff; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-around; padding: 6px 4px;
+    }
+    .tab-btn { border: 0; background: transparent; color: var(--muted); font-size: 11px; padding: 6px 6px; border-radius: 8px; cursor: pointer; }
+    .tab-btn.active { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+    .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 10px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea, button { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; background: #fff; }
+    button.primary { background: var(--primary); color: #fff; border: 0; font-weight: 600; cursor: pointer; width: auto; padding: 8px 14px; }
+    button.secondary { background: #eef2f7; color: var(--text); border: 0; cursor: pointer; width: auto; padding: 6px 10px; font-size: 12px; }
+    button.edit { background: #e8efff; color: var(--primary); border: 0; cursor: pointer; width: auto; padding: 4px 8px; font-size: 12px; margin-right: 4px; }
+    button.danger { background: #fee2e2; color: var(--bad); border: 0; cursor: pointer; width: auto; padding: 4px 8px; font-size: 12px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .hide { display: none; }
+    .inline-input { width: 108px; padding: 4px 6px; font-size: 12px; }
+    .check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+    .check-inline input { width: auto; margin: 0; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 9px; border-radius: 999px; background: #eef2f7; color: var(--text); }
+    .pill.ok { background: #dcfce7; color: var(--ok); }
+    dialog { border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(640px, 94vw); }
+    dialog::backdrop { background: rgba(15, 23, 42, .45); }
+
+    /* 閘門遮罩（Auth / PIN Lock） */
+    .gate {
+      position: fixed; inset: 0; z-index: 50; background: var(--bg);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .gate-card { width: min(440px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  </style>
+</head>
+<body>
+  <!-- 閘門：Firebase Config / Google 登入 / 裝置密碼鎖 -->
+  <div id="gate-overlay" class="gate">
+    <div class="gate-card" id="gate-config">
+      <h2 style="margin:0 0 6px;">連線 Firebase <span class="en">Connect Cloud</span></h2>
+      <p class="muted" style="margin:0 0 12px;">貼上你的 Firebase Config JSON（只需設定一次，存在本機瀏覽器）。</p>
+      <label>firebaseConfig JSON</label>
+      <textarea id="cfg-json" rows="7" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://...firebasedatabase.app","projectId":"...","appId":"..."}'></textarea>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+        <button class="primary" onclick="saveFirebaseConfig()">儲存並繼續 Save</button>
+      </div>
+      <p id="cfg-err" class="neg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+
+    <div class="gate-card hide" id="gate-auth">
+      <h2 style="margin:0 0 6px;">Google 身分驗證 <span class="en">Sign In</span></h2>
+      <p class="muted" style="margin:0 0 14px;">只有資料庫 Rules 允許的你的 Google 帳號可讀寫雲端帳本。</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="primary" onclick="signInGoogle()">使用 Google 登入 Sign in with Google</button>
+        <button class="secondary" onclick="openConfigGate()">修改 Firebase 設定 Config</button>
+      </div>
+      <p id="auth-err" class="neg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+
+    <div class="gate-card hide" id="gate-pin">
+      <h2 id="pin-title" style="margin:0 0 6px;">輸入帳本密碼 <span class="en">Unlock Vault</span></h2>
+      <p id="pin-desc" class="muted" style="margin:0 0 12px;">防止手機或電腦被隨手點開查看。</p>
+      <form id="pin-form">
+        <label>自訂密碼 Passcode（至少 4 位）</label>
+        <input id="pin-input" type="password" minlength="4" required autocomplete="off" />
+        <div id="pin-confirm-wrap" class="hide" style="margin-top:10px;">
+          <label>再次確認密碼 Confirm Passcode</label>
+          <input id="pin-confirm" type="password" minlength="4" autocomplete="off" />
+        </div>
+        <div style="display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:12px; flex-wrap:wrap;">
+          <button type="submit" class="primary" id="pin-submit-btn">解鎖 Unlock</button>
+          <button type="button" class="secondary" onclick="signOutCloud()">登出 Google Sign Out</button>
+        </div>
+      </form>
+      <p id="pin-err" class="neg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+  </div>
+
+  <!-- 主畫面（解鎖前以 aria-hidden 隱藏） -->
+  <div id="app-shell" class="hide">
+    <header>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <h1>個人投資帳本 <span class="en">Investment Tracker</span></h1>
+        <span id="sync-status" class="pill">連線中 Syncing...</span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="secondary" onclick="lockApp()">上鎖 Lock</button>
+        <button class="secondary" onclick="exportJson()">匯出 Export</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- 總頁 Summary -->
+      <section id="view-summary">
+        <div class="grid" id="summary-kpis"></div>
+        <div class="card">
+          <h3 style="margin:0 0 6px;">各帳戶餘額與對帳 <span class="en">Account Balances &amp; Reconciliation</span></h3>
+          <p class="muted" style="margin:0 0 10px;">
+            帳戶餘額 Balance = 期初現金 Initial + 入金 Deposit − 出金 Withdraw − 買進扣款 Buy + 賣出淨額 Sell + 股利 Dividends ± 對帳調整 Adjust
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>帳戶 Account</th><th>帳戶餘額 Balance</th><th>庫存市值 Market Value</th><th>總資產 Total Assets</th></tr>
+              </thead>
+              <tbody id="summary-accounts"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 10px;">資產類別損益拆解 <span class="en">P&amp;L by Asset Class</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>類別 Class</th><th>總成本 Cost</th><th>現值 Value</th><th>未實現損益 Unrealized</th><th>已實現損益 Realized</th><th>累計股利 Dividends</th></tr>
+              </thead>
+              <tbody id="summary-classes"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 股票 Stocks -->
+      <section id="view-stocks" class="hide">
+        <div class="card">
+          <div class="toolbar">
+            <button class="primary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('stock','BUY')">＋買進 Buy</button>
+            <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('stock','SELL')">－賣出 Sell</button>
+            <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('stock','CASH_DIV')">＄股利/股息 Dividend</button>
+            <select id="stock-acc-filter" onchange="render()"><option value="ALL">全部帳戶 All Accounts</option></select>
+            <label class="check-inline"><input type="checkbox" id="stock-show-closed" onchange="render()" />顯示已出清 Closed</label>
+          </div>
+          <h3 style="margin:6px 0 8px;">股票庫存與損益 <span class="en">Stock Holdings</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>帳戶 Account</th><th>代號 Ticker</th><th>股數 Shares</th><th>均價 Avg Cost</th><th>總成本 Total Cost</th>
+                  <th>現價 Price</th><th>市值 Value</th><th>帳上損益 Unrealized</th><th>報酬率 ROI%</th>
+                  <th>已實現 Realized</th><th>累計股利 Div</th><th>年化 XIRR</th>
+                </tr>
+              </thead>
+              <tbody id="stock-positions"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;">股票交易與股利明細 <span class="en">Stock Transactions</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 Date</th><th>帳戶 Account</th><th>代號 Ticker</th><th>動作 Action</th><th>股數 Shares</th>
+                  <th>價格/股利 Price/Div</th><th>手續費 Fee</th><th>稅額 Tax</th><th>備註 Note</th><th>操作 Actions</th>
+                </tr>
+              </thead>
+              <tbody id="stock-tx-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 黃金 Gold -->
+      <section id="view-gold" class="hide">
+        <div class="card">
+          <div class="toolbar">
+            <button class="primary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('gold','BUY')">＋買進 Buy</button>
+            <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('gold','SELL')">－賣出 Sell</button>
+            <select id="gold-channel-filter" onchange="render()">
+              <option value="ALL">全部通路 All Channels</option>
+              <option value="passbook">黃金存摺 Passbook</option>
+              <option value="physical">實體黃金 Physical</option>
+            </select>
+            <label class="check-inline"><input type="checkbox" id="gold-show-closed" onchange="render()" />顯示已出清 Closed</label>
+          </div>
+          <h3 style="margin:6px 0 8px;">黃金部位 <span class="en">Gold Holdings</span></h3>
+          <div class="row" style="max-width:380px;">
+            <div>
+              <label>目前每克現價 <span class="en">Spot Price (TWD/g)</span></label>
+              <input id="gold-price-input" type="number" step="any" onchange="updateGoldPrice(this.value)" />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>帳戶 Account</th><th>通路 Channel</th><th>克數 Grams</th><th>均價/g Avg</th><th>總成本 Cost</th>
+                  <th>現值 Value</th><th>未實現損益 Unrealized</th><th>報酬率 ROI%</th><th>已實現損益 Realized</th>
+                </tr>
+              </thead>
+              <tbody id="gold-positions"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;">黃金交易明細 <span class="en">Gold Transactions</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 Date</th><th>帳戶 Account</th><th>通路 Channel</th><th>動作 Action</th>
+                  <th>克數 Grams</th><th>單價 Price/g</th><th>加工/手續費 Fee</th><th>備註 Note</th><th>操作 Actions</th>
+                </tr>
+              </thead>
+              <tbody id="gold-tx-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 其他投資 Other -->
+      <section id="view-other" class="hide">
+        <div class="card">
+          <div class="toolbar">
+            <button class="primary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('other','BUY')">＋買進 Buy</button>
+            <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('other','SELL')">－賣出 Sell</button>
+            <select id="other-channel-filter" onchange="render()"><option value="ALL">全部通路 All Channels</option></select>
+            <label class="check-inline"><input type="checkbox" id="other-show-closed" onchange="render()" />顯示已出清 Closed</label>
+          </div>
+          <h3 style="margin:6px 0 8px;">其他投資部位 <span class="en">Other Investments</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>帳戶 Account</th><th>通路 Channel</th><th>單價 Price</th><th>數量 Qty</th><th>總成本 Cost</th>
+                  <th>現價 Current</th><th>現值 Value</th><th>未實現損益 Unrealized</th><th>報酬率 ROI%</th><th>已實現損益 Realized</th>
+                </tr>
+              </thead>
+              <tbody id="other-positions"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px;">其他投資交易明細 <span class="en">Other Transactions</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 Date</th><th>帳戶 Account</th><th>通路 Channel</th><th>動作 Action</th>
+                  <th>數量 Qty</th><th>單價 Price</th><th>手續費/費用 Fee</th><th>備註 Note</th><th>操作 Actions</th>
+                </tr>
+              </thead>
+              <tbody id="other-tx-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 帳戶對帳 Accounts -->
+      <section id="view-accounts" class="hide">
+        <div class="card">
+          <div class="toolbar">
+            <button class="primary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('cash','DEPOSIT')">＋入金 Deposit</button>
+            <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('cash','WITHDRAW')">－出金 Withdraw</button>
+            <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('cash','ADJUST')">⚖ 對帳調整 Adjust</button>
+            <button class="secondary" style="margin-left:auto; padding:7px 12px; font-size:13px;" onclick="openAdminDialog()">⚙ 帳戶後台 Admin</button>
+          </div>
+          <h3 style="margin:6px 0 10px;">帳戶餘額與對帳 <span class="en">Account Balances &amp; Check</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>帳戶 Account</th><th>帳戶餘額 Balance</th><th>實際餘額 Actual</th><th>對帳差額 Diff</th></tr>
+              </thead>
+              <tbody id="accounts-config-list"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <h3 style="margin:0; margin-right:auto;">出入金與對帳調整明細 <span class="en">Cash Log</span></h3>
+            <select id="cash-acc-filter" onchange="render()"><option value="ALL">全部帳戶 All Accounts</option></select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>日期 Date</th><th>帳戶 Account</th><th>類型 Type</th><th>金額 Amount</th><th>備註 Note</th><th>操作 Actions</th></tr>
+              </thead>
+              <tbody id="cash-tx-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 設定 Settings -->
+      <section id="view-settings" class="hide">
+        <div class="card">
+          <h3 style="margin:0 0 8px;">帳號、安全鎖與備份 <span class="en">Auth, Security &amp; Backup</span></h3>
+          <p id="user-info" class="muted" style="margin:0 0 12px;"></p>
+          <div class="row" style="max-width:520px;">
+            <div>
+              <label>閒置自動上鎖（分鐘）Auto-lock (mins)</label>
+              <input id="auto-lock-mins" type="number" min="1" max="60" value="3" onchange="saveAutoLock(this.value)" />
+            </div>
+          </div>
+          <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
+            <button class="secondary" onclick="changePinPrompt()">變更自訂密碼 Change PIN</button>
+            <button class="secondary" onclick="openConfigGate()">重設 Firebase 設定 Config</button>
+            <label class="secondary" style="text-align:center; cursor:pointer;">
+              匯入 JSON Import
+              <input type="file" accept="application/json" style="display:none;" onchange="importJson(event)" />
+            </label>
+            <button class="danger" style="padding:8px 12px;" onclick="resetZero()">全部歸零 Reset to Zero</button>
+            <button class="secondary" onclick="signOutCloud()">登出 Google Sign Out</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 帳戶後台管理彈窗 -->
+    <dialog id="admin-dialog">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">帳戶後台管理 <span class="en">Account Admin</span></h3>
+        <button type="button" class="secondary" onclick="document.getElementById('admin-dialog').close()">關閉 Close</button>
+      </div>
+      <form id="add-account-form" class="row" style="margin-bottom:12px;">
+        <div><label>新增帳戶名稱 Account Name</label><input id="acc-new-name" required placeholder="例如：外幣帳戶 / 證券戶 C" /></div>
+        <div><label>期初餘額 Initial Cash</label><input id="acc-new-initial" type="number" step="any" value="0" /></div>
+        <div style="display:flex; align-items:flex-end;"><button class="primary" style="width:100%;" type="submit">＋新增帳戶 Add</button></div>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>帳戶名稱 Name</th><th>期初餘額 Initial Cash</th><th>操作 Actions</th></tr></thead>
+          <tbody id="accounts-admin-list"></tbody>
+        </table>
+      </div>
+    </dialog>
+
+    <!-- 新增記錄 Dialog -->
+    <dialog id="add-dialog">
+      <h3 id="add-dialog-title" style="margin:0 0 10px;">新增記錄 <span class="en">Add Record</span></h3>
+      <form id="add-form">
+        <div class="row">
+          <div><label>帳戶 Account</label><select id="f-account"></select></div>
+          <div><label>動作 Action</label><select id="f-action" onchange="renderAddExtraFields()"></select></div>
+          <div><label>日期 Date</label><input id="f-date" type="date" required /></div>
+        </div>
+        <div class="row" id="f-extra-fields"></div>
+        <div class="row" id="f-fee-row">
+          <div><label id="f-fee-label">實際手續費 Actual Fee (TWD)</label><input id="f-fee" type="number" step="any" value="0" /></div>
+          <div><label>備註 Note</label><input id="f-note" type="text" /></div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button type="button" class="secondary" onclick="document.getElementById('add-dialog').close()">取消 Cancel</button>
+          <button type="submit" class="primary">儲存 Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- 編輯明細 Dialog -->
+    <dialog id="edit-dialog">
+      <h3 style="margin:0 0 10px;">編輯明細 <span class="en">Edit Record</span></h3>
+      <form id="edit-form">
+        <div id="edit-fields" class="row"></div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button type="button" class="secondary" onclick="document.getElementById('edit-dialog').close()">取消 Cancel</button>
+          <button type="submit" class="primary">儲存修改 Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="summary" onclick="switchTab('summary')">總頁<br><span style="font-size:10px;">Summary</span></button>
+      <button class="tab-btn" data-tab="stocks" onclick="switchTab('stocks')">股票<br><span style="font-size:10px;">Stocks</span></button>
+      <button class="tab-btn" data-tab="gold" onclick="switchTab('gold')">黃金<br><span style="font-size:10px;">Gold</span></button>
+      <button class="tab-btn" data-tab="other" onclick="switchTab('other')">其他<br><span style="font-size:10px;">Other</span></button>
+      <button class="tab-btn" data-tab="accounts" onclick="switchTab('accounts')">帳戶<br><span style="font-size:10px;">Accounts</span></button>
+      <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">設定<br><span style="font-size:10px;">Settings</span></button>
+    </nav>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import { getDatabase, ref, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+
+    const CFG_KEY = "inv_fb_config_v1";
+    const PIN_KEY = "inv_pin_vault_v1";
+    const AUTOLOCK_KEY = "inv_autolock_mins_v1";
+
+    const ACTION_LABELS = {
+      BUY: "買進 Buy", SELL: "賣出 Sell", CASH_DIV: "股利/股息 Dividend", STOCK_DIV: "股票股利 Stock Div",
+      DEPOSIT: "入金 Deposit", WITHDRAW: "出金 Withdraw", ADJUST: "對帳調整 Adjust"
+    };
+    const CHANNEL_LABELS = { passbook: "黃金存摺 Passbook", physical: "實體黃金 Physical" };
+
+    const ZERO_STATE = {
+      accounts: {
+        acc_self: { id: "acc_self", name: "自買證券戶 Self Brokerage", initial_cash: 0, actual_cash: 0 },
+        acc_dca_1: { id: "acc_dca_1", name: "定期定額戶 A DCA A", initial_cash: 0, actual_cash: 0 },
+        acc_dca_2: { id: "acc_dca_2", name: "定期定額戶 B DCA B", initial_cash: 0, actual_cash: 0 },
+        acc_gold: { id: "acc_gold", name: "黃金存摺帳戶 Gold Passbook", initial_cash: 0, actual_cash: 0 }
+      },
+      prices: { stock: {}, goldPerG: 0, other: {} },
+      stockTx: {}, goldTx: {}, otherTx: {}, cashTx: {}
+    };
+
+    let state = structuredClone(ZERO_STATE);
+    let auth = null, db = null, currentUser = null, unsubDb = null;
+    let isUnlocked = false, pinMode = "unlock", addingCategory = "stock", editingCtx = null;
+    let idleTimer = null;
+
+    function fmt(n) { return Number(n || 0).toLocaleString("zh-Hant-TW", { maximumFractionDigits: 0 }); }
+    function pct(pnl, cost) { return cost > 0 ? ((pnl / cost) * 100).toFixed(1) + "%" : "—"; }
+    function objToArr(obj) { return obj && typeof obj === "object" ? Object.values(obj) : []; }
+
+    // --- PIN 雜湊（PBKDF2 + Salt）---
+    async function derivePinHash(pin, saltHex) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
+      const salt = Uint8Array.from(saltHex.match(/.{2}/g).map(b => parseInt(b, 16)));
+      const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 120000, hash: "SHA-256" }, key, 256);
+      return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+    function randomSalt() {
+      const arr = crypto.getRandomValues(new Uint8Array(16));
+      return [...arr].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function showGatePanel(panelId) {
+      document.getElementById("gate-overlay").classList.remove("hide");
+      document.getElementById("app-shell").classList.add("hide");
+      for (const id of ["gate-config", "gate-auth", "gate-pin"]) {
+        document.getElementById(id).classList.toggle("hide", id !== panelId);
+      }
+    }
+
+    function openAppShell() {
+      isUnlocked = true;
+      document.getElementById("gate-overlay").classList.add("hide");
+      document.getElementById("app-shell").classList.remove("hide");
+      resetIdleTimer();
+      render();
+    }
+
+    window.lockApp = function () {
+      isUnlocked = false;
+      if (!currentUser) return showGatePanel("gate-auth");
+      preparePinGate("unlock");
+      showGatePanel("gate-pin");
+    };
+
+    function preparePinGate(mode) {
+      pinMode = mode;
+      const saved = localStorage.getItem(PIN_KEY);
+      const isSetup = mode === "setup" || !saved;
+      document.getElementById("pin-title").innerHTML = isSetup
+        ? `設定帳本密碼 <span class="en">Set Passcode</span>`
+        : `輸入帳本密碼 <span class="en">Unlock Vault</span>`;
+      document.getElementById("pin-desc").textContent = isSetup
+        ? "首次使用請設定自訂密碼，之後每次開啟或離開都會要求輸入。"
+        : "防止手機或電腦被隨手點開查看。";
+      document.getElementById("pin-confirm-wrap").classList.toggle("hide", !isSetup);
+      document.getElementById("pin-submit-btn").textContent = isSetup ? "設定並解鎖 Set & Unlock" : "解鎖 Unlock";
+      document.getElementById("pin-input").value = "";
+      document.getElementById("pin-confirm").value = "";
+      document.getElementById("pin-err").textContent = "";
+    }
+
+    document.getElementById("pin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pin = document.getElementById("pin-input").value;
+      const errEl = document.getElementById("pin-err");
+      const savedRaw = localStorage.getItem(PIN_KEY);
+
+      if (pinMode === "setup" || !savedRaw) {
+        const confirmPin = document.getElementById("pin-confirm").value;
+        if (pin !== confirmPin) { errEl.textContent = "兩次密碼不一致"; return; }
+        const salt = randomSalt();
+        const hash = await derivePinHash(pin, salt);
+        localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash }));
+        openAppShell();
+        return;
+      }
+      const saved = JSON.parse(savedRaw);
+      const hash = await derivePinHash(pin, saved.salt);
+      if (hash !== saved.hash) { errEl.textContent = "密碼錯誤 Incorrect passcode"; return; }
+      openAppShell();
+    });
+
+    window.changePinPrompt = function () { preparePinGate("setup"); showGatePanel("gate-pin"); };
+
+    function resetIdleTimer() {
+      clearTimeout(idleTimer);
+      const mins = Number(localStorage.getItem(AUTOLOCK_KEY) || 3);
+      idleTimer = setTimeout(() => { if (currentUser && isUnlocked) lockApp(); }, mins * 60 * 1000);
+    }
+    ["pointerdown", "keydown", "focus"].forEach(ev => window.addEventListener(ev, resetIdleTimer));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && currentUser && isUnlocked) lockApp();
+    });
+
+    // --- Firebase 初始化與同步 ---
+    window.openConfigGate = function () {
+      document.getElementById("cfg-json").value = localStorage.getItem(CFG_KEY) || "";
+      document.getElementById("cfg-err").textContent = "";
+      showGatePanel("gate-config");
+    };
+
+    window.saveFirebaseConfig = function () {
+      const raw = document.getElementById("cfg-json").value.trim();
+      const errEl = document.getElementById("cfg-err");
+      try {
+        const cfg = JSON.parse(raw);
+        if (!cfg.apiKey || !cfg.databaseURL) throw new Error("缺少 apiKey 或 databaseURL");
+        localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+        bootFirebase(cfg);
+      } catch (err) {
+        errEl.textContent = "JSON 格式有誤：" + err.message;
+      }
+    };
+
+    window.signInGoogle = async function () {
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (err) {
+        document.getElementById("auth-err").textContent = "登入失敗：" + err.message;
+      }
+    };
+
+    window.signOutCloud = async function () {
+      if (unsubDb) { unsubDb(); unsubDb = null; }
+      isUnlocked = false;
+      if (auth) await signOut(auth);
+      showGatePanel("gate-auth");
+    };
+
+    function bootFirebase(cfg) {
+      const app = initializeApp(cfg, "tracker_" + cfg.projectId);
+      auth = getAuth(app);
+      db = getDatabase(app);
+
+      onAuthStateChanged(auth, (user) => {
+        currentUser = user;
+        if (unsubDb) { unsubDb(); unsubDb = null; }
+        if (!user) {
+          isUnlocked = false;
+          showGatePanel("gate-auth");
+          return;
+        }
+        document.getElementById("user-info").textContent = `已登入 Google：${user.email || user.uid}（UID: ${user.uid}）`;
+        startRealtimeSync(user.uid);
+        if (!isUnlocked) {
+          preparePinGate("unlock");
+          showGatePanel("gate-pin");
+        }
+      });
+    }
+
+    function startRealtimeSync(uid) {
+      const userRef = ref(db, `users/${uid}`);
+      const statusEl = document.getElementById("sync-status");
+      unsubDb = onValue(userRef, (snap) => {
+        statusEl.textContent = "即時同步中 Live";
+        statusEl.className = "pill ok";
+        const val = snap.val();
+        if (!val) {
+          set(userRef, { ...ZERO_STATE, updatedAt: Date.now() });
+          state = structuredClone(ZERO_STATE);
+        } else {
+          state = {
+            accounts: val.accounts || structuredClone(ZERO_STATE.accounts),
+            prices: {
+              stock: val.prices?.stock || {},
+              goldPerG: Number(val.prices?.goldPerG || 0),
+              other: val.prices?.other || {}
+            },
+            stockTx: val.stockTx || {},
+            goldTx: val.goldTx || {},
+            otherTx: val.otherTx || {},
+            cashTx: val.cashTx || {}
+          };
+        }
+        if (isUnlocked) render();
+      }, (err) => {
+        statusEl.textContent = "同步受阻 Denied";
+        statusEl.className = "pill";
+        console.error(err);
+      });
+    }
+
+    function dbPath(sub) { return `users/${currentUser.uid}/${sub}`; }
+
+    // --- 計算引擎 ---
+    function calcXIRR(flows) {
+      if (!flows || flows.length < 2) return null;
+      if (!flows.some(f => f.amount > 0) || !flows.some(f => f.amount < 0)) return null;
+      const t0 = new Date(flows[0].date).getTime();
+      const items = flows.map(f => ({ t: (new Date(f.date).getTime() - t0) / (1000 * 86400 * 365), a: f.amount }));
+      if (items.every(i => i.t === items[0].t)) return null;
+      const npv = r => items.reduce((s, i) => s + i.a / Math.pow(1 + r, i.t), 0);
+      let lo = -0.9, hi = 4;
+      for (let i = 0; i < 80; i++) {
+        const mid = (lo + hi) / 2, v = npv(mid);
+        if (Math.abs(v) < 1e-6) return mid;
+        if (npv(lo) * v <= 0) hi = mid; else lo = mid;
+      }
+      return null;
+    }
+
+    function computeEngine() {
+      const accounts = objToArr(state.accounts);
+      const accMap = Object.fromEntries(accounts.map(a => [a.id, a]));
+      const cashBalance = Object.fromEntries(accounts.map(a => [a.id, Number(a.initial_cash || 0)]));
+      const stockTxArr = objToArr(state.stockTx);
+      const goldTxArr = objToArr(state.goldTx);
+      const otherTxArr = objToArr(state.otherTx);
+      const cashTxArr = objToArr(state.cashTx);
+
+      const posMap = new Map();
+      let stockRealized = 0, stockDivTotal = 0;
+      for (const tx of [...stockTxArr].sort((a, b) => a.date.localeCompare(b.date))) {
+        const key = `${tx.account_id}__${tx.ticker}`;
+        if (!posMap.has(key)) posMap.set(key, { account_id: tx.account_id, ticker: tx.ticker, shares: 0, totalCost: 0, avgCost: 0, realized: 0, divTotal: 0, flows: [] });
+        const p = posMap.get(key);
+        const shares = Number(tx.shares || 0), price = Number(tx.price || 0), fee = Number(tx.fee || 0), tax = Number(tx.tax || 0);
+        if (tx.action === "BUY") {
+          const total = shares * price + fee;
+          p.totalCost += total; p.shares += shares; p.avgCost = p.shares ? p.totalCost / p.shares : 0;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) - total;
+          p.flows.push({ date: tx.date, amount: -total });
+        } else if (tx.action === "SELL") {
+          const sellShares = Math.min(shares, p.shares);
+          const net = sellShares * price - fee - tax;
+          const pnl = net - p.avgCost * sellShares;
+          p.realized += pnl; stockRealized += pnl;
+          p.shares -= sellShares; p.totalCost = p.shares ? p.avgCost * p.shares : 0;
+          if (!p.shares) p.avgCost = 0;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + net;
+          p.flows.push({ date: tx.date, amount: net });
+        } else if (tx.action === "CASH_DIV") {
+          const divAmt = Number(tx.cash_div ?? price);
+          p.divTotal += divAmt; stockDivTotal += divAmt;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + divAmt;
+          p.flows.push({ date: tx.date, amount: divAmt });
+        } else if (tx.action === "STOCK_DIV") {
+          p.shares += shares; p.avgCost = p.shares ? p.totalCost / p.shares : 0;
+        }
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const stockPositions = [...posMap.values()].map(p => {
+        const curPrice = Number(state.prices.stock?.[p.ticker] ?? p.avgCost);
+        const mv = p.shares * curPrice;
+        const flows = [...p.flows];
+        if (p.shares > 0) flows.push({ date: today, amount: mv });
+        return { ...p, curPrice, mv, unrealized: mv - p.totalCost, xirr: calcXIRR(flows) };
+      });
+
+      const gMap = new Map();
+      let goldRealized = 0;
+      for (const tx of [...goldTxArr].sort((a, b) => a.date.localeCompare(b.date))) {
+        const key = `${tx.account_id}__${tx.channel}`;
+        if (!gMap.has(key)) gMap.set(key, { account_id: tx.account_id, channel: tx.channel, weight: 0, cost: 0, avg: 0, realized: 0 });
+        const g = gMap.get(key);
+        const w = Number(tx.weight_g || 0), price = Number(tx.price_per_g || 0), fee = Number(tx.fee || 0);
+        if (tx.action === "BUY") {
+          const total = w * price + fee;
+          g.cost += total; g.weight += w; g.avg = g.weight ? g.cost / g.weight : 0;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) - total;
+        } else {
+          const sellW = Math.min(w, g.weight);
+          const net = sellW * price - fee;
+          const pnl = net - g.avg * sellW;
+          g.realized += pnl; goldRealized += pnl;
+          g.weight -= sellW; g.cost = g.weight ? g.avg * g.weight : 0;
+          if (!g.weight) g.avg = 0;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + net;
+        }
+      }
+      const goldPositions = [...gMap.values()].map(g => {
+        const mv = g.weight * Number(state.prices.goldPerG || 0);
+        return { ...g, mv, unrealized: mv - g.cost };
+      });
+
+      const oMap = new Map();
+      let otherRealized = 0;
+      for (const tx of [...otherTxArr].sort((a, b) => a.date.localeCompare(b.date))) {
+        const key = `${tx.account_id}__${tx.channel}`;
+        if (!oMap.has(key)) oMap.set(key, { account_id: tx.account_id, channel: tx.channel, qty: 0, cost: 0, avg: 0, realized: 0 });
+        const o = oMap.get(key);
+        const qty = Number(tx.qty || 0), price = Number(tx.price || 0), fee = Number(tx.fee || 0);
+        if (tx.action === "BUY") {
+          const total = qty * price + fee;
+          o.cost += total; o.qty += qty; o.avg = o.qty ? o.cost / o.qty : 0;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) - total;
+        } else {
+          const sellQty = Math.min(qty, o.qty);
+          const net = sellQty * price - fee;
+          const pnl = net - o.avg * sellQty;
+          o.realized += pnl; otherRealized += pnl;
+          o.qty -= sellQty; o.cost = o.qty ? o.avg * o.qty : 0;
+          if (!o.qty) o.avg = 0;
+          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + net;
+        }
+      }
+      const otherPositions = [...oMap.values()].map(o => {
+        const curPrice = Number(state.prices.other?.[o.channel] ?? o.avg);
+        const mv = o.qty * curPrice;
+        return { ...o, curPrice, mv, unrealized: mv - o.cost };
+      });
+
+      for (const tx of cashTxArr) {
+        const amt = Number(tx.amount || 0);
+        if (tx.action === "WITHDRAW") cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) - amt;
+        else cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + amt;
+      }
+
+      return { accounts, accMap, cashBalance, stockTxArr, goldTxArr, otherTxArr, cashTxArr, stockPositions, stockRealized, stockDivTotal, goldPositions, goldRealized, otherPositions, otherRealized };
+    }
+
+    function renderFilterOptions(accounts, otherTxArr) {
+      const opts = `<option value="ALL">全部帳戶 All Accounts</option>` + accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+      for (const id of ["stock-acc-filter", "cash-acc-filter"]) {
+        const el = document.getElementById(id);
+        const cur = el.value || "ALL";
+        el.innerHTML = opts;
+        el.value = cur;
+      }
+      const channels = [...new Set(otherTxArr.map(t => t.channel).filter(Boolean))];
+      const oEl = document.getElementById("other-channel-filter");
+      const oCur = oEl.value || "ALL";
+      oEl.innerHTML = `<option value="ALL">全部通路 All Channels</option>` + channels.map(c => `<option value="${c}">${c}</option>`).join("");
+      oEl.value = channels.includes(oCur) ? oCur : "ALL";
+    }
+
+    function render() {
+      const eng = computeEngine();
+      renderFilterOptions(eng.accounts, eng.otherTxArr);
+
+      const stockCost = eng.stockPositions.reduce((s, p) => s + p.totalCost, 0);
+      const stockMv = eng.stockPositions.reduce((s, p) => s + p.mv, 0);
+      const stockUnreal = eng.stockPositions.reduce((s, p) => s + p.unrealized, 0);
+      const goldCost = eng.goldPositions.reduce((s, g) => s + g.cost, 0);
+      const goldMv = eng.goldPositions.reduce((s, g) => s + g.mv, 0);
+      const goldUnreal = eng.goldPositions.reduce((s, g) => s + g.unrealized, 0);
+      const otherCost = eng.otherPositions.reduce((s, o) => s + o.cost, 0);
+      const otherMv = eng.otherPositions.reduce((s, o) => s + o.mv, 0);
+      const otherUnreal = eng.otherPositions.reduce((s, o) => s + o.unrealized, 0);
+      const totalCash = Object.values(eng.cashBalance).reduce((s, v) => s + v, 0);
+      const totalAssets = totalCash + stockMv + goldMv + otherMv;
+      const totalUnreal = stockUnreal + goldUnreal + otherUnreal;
+      const totalRealized = eng.stockRealized + eng.goldRealized + eng.otherRealized;
+
+      document.getElementById("summary-kpis").innerHTML = `
+        <div class="card"><div class="kpi-label">總資產 Total Assets</div><div class="kpi-val">${fmt(totalAssets)}</div></div>
+        <div class="card"><div class="kpi-label">帳戶餘額總額 Cash Balance</div><div class="kpi-val">${fmt(totalCash)}</div></div>
+        <div class="card"><div class="kpi-label">未實現損益 Unrealized P&amp;L</div><div class="kpi-val ${totalUnreal>=0?'pos':'neg'}">${fmt(totalUnreal)}</div></div>
+        <div class="card"><div class="kpi-label">已實現＋股利 Realized &amp; Div</div><div class="kpi-val ${(totalRealized+eng.stockDivTotal)>=0?'pos':'neg'}">${fmt(totalRealized + eng.stockDivTotal)}</div></div>
+      `;
+
+      document.getElementById("summary-accounts").innerHTML = eng.accounts.map(a => {
+        const cash = eng.cashBalance[a.id] || 0;
+        const mv = eng.stockPositions.filter(p => p.account_id === a.id).reduce((s, p) => s + p.mv, 0)
+                 + eng.goldPositions.filter(g => g.account_id === a.id).reduce((s, g) => s + g.mv, 0)
+                 + eng.otherPositions.filter(o => o.account_id === a.id).reduce((s, o) => s + o.mv, 0);
+        return `<tr><td>${a.name}</td><td>${fmt(cash)}</td><td>${fmt(mv)}</td><td><strong>${fmt(cash + mv)}</strong></td></tr>`;
+      }).join("");
+
+      document.getElementById("summary-classes").innerHTML = `
+        <tr><td>股票 Stocks</td><td>${fmt(stockCost)}</td><td>${fmt(stockMv)}</td><td class="${stockUnreal>=0?'pos':'neg'}">${fmt(stockUnreal)}</td><td class="${eng.stockRealized>=0?'pos':'neg'}">${fmt(eng.stockRealized)}</td><td>${fmt(eng.stockDivTotal)}</td></tr>
+        <tr><td>黃金 Gold</td><td>${fmt(goldCost)}</td><td>${fmt(goldMv)}</td><td class="${goldUnreal>=0?'pos':'neg'}">${fmt(goldUnreal)}</td><td class="${eng.goldRealized>=0?'pos':'neg'}">${fmt(eng.goldRealized)}</td><td>0</td></tr>
+        <tr><td>其他 Other</td><td>${fmt(otherCost)}</td><td>${fmt(otherMv)}</td><td class="${otherUnreal>=0?'pos':'neg'}">${fmt(otherUnreal)}</td><td class="${eng.otherRealized>=0?'pos':'neg'}">${fmt(eng.otherRealized)}</td><td>0</td></tr>
+      `;
+
+      const sAcc = document.getElementById("stock-acc-filter").value;
+      const sClosed = document.getElementById("stock-show-closed").checked;
+      document.getElementById("stock-positions").innerHTML = eng.stockPositions
+        .filter(p => (sAcc === "ALL" || p.account_id === sAcc) && (sClosed || p.shares > 0))
+        .map(p => `
+          <tr>
+            <td>${eng.accMap[p.account_id]?.name || p.account_id}</td>
+            <td><strong>${p.ticker}</strong></td><td>${fmt(p.shares)}</td><td>${p.avgCost.toFixed(2)}</td><td>${fmt(p.totalCost)}</td>
+            <td><input class="inline-input" type="number" step="any" value="${p.curPrice}" onchange="setStockPrice('${p.ticker}', this.value)" /></td>
+            <td>${fmt(p.mv)}</td>
+            <td class="${p.unrealized>=0?'pos':'neg'}">${fmt(p.unrealized)}</td>
+            <td class="${p.unrealized>=0?'pos':'neg'}">${pct(p.unrealized, p.totalCost)}</td>
+            <td class="${p.realized>=0?'pos':'neg'}">${fmt(p.realized)}</td>
+            <td>${fmt(p.divTotal)}</td>
+            <td>${p.xirr === null ? "N/A" : (p.xirr * 100).toFixed(1) + "%"}</td>
+          </tr>
+        `).join("");
+
+      document.getElementById("stock-tx-list").innerHTML = [...eng.stockTxArr]
+        .filter(t => sAcc === "ALL" || t.account_id === sAcc).sort((a,b) => b.date.localeCompare(a.date))
+        .map(tx => `
+          <tr>
+            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td><td>${tx.ticker}</td>
+            <td>${ACTION_LABELS[tx.action] || tx.action}</td><td>${fmt(tx.shares)}</td><td>${tx.cash_div ?? tx.price}</td>
+            <td>${fmt(tx.fee)}</td><td>${fmt(tx.tax || 0)}</td><td>${tx.note || ""}</td>
+            <td>
+              <button class="edit" onclick="openEdit('stock','${tx.id}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('stockTx','${tx.id}')">刪除 Del</button>
+            </td>
+          </tr>
+        `).join("");
+
+      const gCh = document.getElementById("gold-channel-filter").value;
+      const gClosed = document.getElementById("gold-show-closed").checked;
+      document.getElementById("gold-price-input").value = state.prices.goldPerG || 0;
+      document.getElementById("gold-positions").innerHTML = eng.goldPositions
+        .filter(g => (gCh === "ALL" || g.channel === gCh) && (gClosed || g.weight > 0))
+        .map(g => `
+          <tr>
+            <td>${eng.accMap[g.account_id]?.name || g.account_id}</td>
+            <td>${CHANNEL_LABELS[g.channel] || g.channel}</td>
+            <td>${g.weight} g</td><td>${g.avg.toFixed(1)}</td><td>${fmt(g.cost)}</td><td>${fmt(g.mv)}</td>
+            <td class="${g.unrealized>=0?'pos':'neg'}">${fmt(g.unrealized)}</td>
+            <td class="${g.unrealized>=0?'pos':'neg'}">${pct(g.unrealized, g.cost)}</td>
+            <td class="${g.realized>=0?'pos':'neg'}">${fmt(g.realized)}</td>
+          </tr>
+        `).join("");
+
+      document.getElementById("gold-tx-list").innerHTML = [...eng.goldTxArr]
+        .filter(t => gCh === "ALL" || t.channel === gCh).sort((a,b) => b.date.localeCompare(a.date))
+        .map(tx => `
+          <tr>
+            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td>
+            <td>${CHANNEL_LABELS[tx.channel] || tx.channel}</td><td>${ACTION_LABELS[tx.action] || tx.action}</td>
+            <td>${tx.weight_g} g</td><td>${tx.price_per_g}</td><td>${fmt(tx.fee)}</td><td>${tx.note || ""}</td>
+            <td>
+              <button class="edit" onclick="openEdit('gold','${tx.id}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('goldTx','${tx.id}')">刪除 Del</button>
+            </td>
+          </tr>
+        `).join("");
+
+      const oCh = document.getElementById("other-channel-filter").value;
+      const oClosed = document.getElementById("other-show-closed").checked;
+      document.getElementById("other-positions").innerHTML = eng.otherPositions
+        .filter(o => (oCh === "ALL" || o.channel === oCh) && (oClosed || o.qty > 0))
+        .map(o => `
+          <tr>
+            <td>${eng.accMap[o.account_id]?.name || o.account_id}</td>
+            <td><strong>${o.channel}</strong></td><td>${o.avg.toFixed(2)}</td><td>${fmt(o.qty)}</td><td>${fmt(o.cost)}</td>
+            <td><input class="inline-input" type="number" step="any" value="${o.curPrice}" onchange="setOtherPrice('${o.channel.replace(/'/g,"\\'")}', this.value)" /></td>
+            <td>${fmt(o.mv)}</td>
+            <td class="${o.unrealized>=0?'pos':'neg'}">${fmt(o.unrealized)}</td>
+            <td class="${o.unrealized>=0?'pos':'neg'}">${pct(o.unrealized, o.cost)}</td>
+            <td class="${o.realized>=0?'pos':'neg'}">${fmt(o.realized)}</td>
+          </tr>
+        `).join("");
+
+      document.getElementById("other-tx-list").innerHTML = [...eng.otherTxArr]
+        .filter(t => oCh === "ALL" || t.channel === oCh).sort((a,b) => b.date.localeCompare(a.date))
+        .map(tx => `
+          <tr>
+            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td>
+            <td>${tx.channel}</td><td>${ACTION_LABELS[tx.action] || tx.action}</td>
+            <td>${fmt(tx.qty)}</td><td>${tx.price}</td><td>${fmt(tx.fee)}</td><td>${tx.note || ""}</td>
+            <td>
+              <button class="edit" onclick="openEdit('other','${tx.id}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('otherTx','${tx.id}')">刪除 Del</button>
+            </td>
+          </tr>
+        `).join("");
+
+      document.getElementById("accounts-config-list").innerHTML = eng.accounts.map(a => {
+        const bal = eng.cashBalance[a.id] || 0;
+        const actual = Number(a.actual_cash ?? bal);
+        const diff = bal - actual;
+        return `<tr>
+          <td>${a.name}</td><td><strong>${fmt(bal)}</strong></td>
+          <td><input class="inline-input" type="number" value="${actual}" onchange="updateAcc('${a.id}','actual_cash',this.value)" /></td>
+          <td class="${diff===0?'pos':'neg'}">${fmt(diff)}</td>
+        </tr>`;
+      }).join("");
+
+      const cAcc = document.getElementById("cash-acc-filter").value;
+      document.getElementById("cash-tx-list").innerHTML = [...eng.cashTxArr]
+        .filter(t => cAcc === "ALL" || t.account_id === cAcc).sort((a,b) => b.date.localeCompare(a.date))
+        .map(tx => `
+          <tr>
+            <td>${tx.date}</td><td>${eng.accMap[tx.account_id]?.name || tx.account_id}</td>
+            <td>${ACTION_LABELS[tx.action] || tx.action}</td><td>${fmt(tx.amount)}</td><td>${tx.note || ""}</td>
+            <td>
+              <button class="edit" onclick="openEdit('cash','${tx.id}')">編輯 Edit</button>
+              <button class="danger" onclick="delTx('cashTx','${tx.id}')">刪除 Del</button>
+            </td>
+          </tr>
+        `).join("");
+
+      document.getElementById("accounts-admin-list").innerHTML = eng.accounts.map(a => `
+        <tr>
+          <td><input class="inline-input" style="width:220px;" type="text" value="${a.name}" onchange="updateAccName('${a.id}', this.value)" /></td>
+          <td><input class="inline-input" type="number" step="any" value="${a.initial_cash}" onchange="updateAcc('${a.id}','initial_cash',this.value)" /></td>
+          <td><button class="danger" onclick="delAccount('${a.id}')">刪除 Del</button></td>
+        </tr>
+      `).join("");
+    }
+
+    // --- 互動與寫入 ---
+    window.switchTab = function (tab) {
+      document.querySelectorAll("main > section").forEach(s => s.classList.add("hide"));
+      document.getElementById("view-" + tab).classList.remove("hide");
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    };
+    window.openAdminDialog = function () { document.getElementById("admin-dialog").showModal(); };
+
+    document.getElementById("add-account-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("acc-new-name").value.trim();
+      const initial_cash = Number(document.getElementById("acc-new-initial").value || 0);
+      if (!name) return;
+      const id = "acc_" + Date.now();
+      await set(ref(db, dbPath(`accounts/${id}`)), { id, name, initial_cash, actual_cash: initial_cash, updatedAt: Date.now() });
+      document.getElementById("acc-new-name").value = "";
+      document.getElementById("acc-new-initial").value = 0;
+    });
+
+    window.openAddModal = function (category, defaultAction) {
+      addingCategory = category;
+      const accounts = objToArr(state.accounts);
+      const accEl = document.getElementById("f-account");
+      const actEl = document.getElementById("f-action");
+      const titleEl = document.getElementById("add-dialog-title");
+      accEl.innerHTML = accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+      document.getElementById("f-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("f-fee").value = 0;
+      document.getElementById("f-note").value = "";
+
+      if (category === "stock") {
+        titleEl.innerHTML = `股票記錄 <span class="en">Stock Record</span>`;
+        actEl.innerHTML = `<option value="BUY">買進 Buy</option><option value="SELL">賣出 Sell</option><option value="CASH_DIV">股利/股息 Dividend</option><option value="STOCK_DIV">股票股利 Stock Div</option>`;
+        document.getElementById("f-fee-row").classList.remove("hide");
+      } else if (category === "gold") {
+        titleEl.innerHTML = `黃金記錄 <span class="en">Gold Record</span>`;
+        if (state.accounts?.acc_gold) accEl.value = "acc_gold";
+        actEl.innerHTML = `<option value="BUY">買進 Buy</option><option value="SELL">賣出 Sell</option>`;
+        document.getElementById("f-fee-row").classList.remove("hide");
+      } else if (category === "other") {
+        titleEl.innerHTML = `其他投資記錄 <span class="en">Other Investment</span>`;
+        actEl.innerHTML = `<option value="BUY">買進 Buy</option><option value="SELL">賣出 Sell</option>`;
+        document.getElementById("f-fee-row").classList.remove("hide");
+      } else {
+        titleEl.innerHTML = `帳戶資金記錄 <span class="en">Cash Record</span>`;
+        actEl.innerHTML = `<option value="DEPOSIT">入金 Deposit</option><option value="WITHDRAW">出金 Withdraw</option><option value="ADJUST">對帳調整 Adjust</option>`;
+        document.getElementById("f-fee-row").classList.add("hide");
+      }
+      actEl.value = defaultAction;
+      renderAddExtraFields();
+      document.getElementById("add-dialog").showModal();
+    };
+
+    window.renderAddExtraFields = function () {
+      const action = document.getElementById("f-action").value;
+      const extra = document.getElementById("f-extra-fields");
+      if (addingCategory === "stock") {
+        const isDiv = action === "CASH_DIV";
+        extra.innerHTML = `
+          <div><label>股票代號 Ticker</label><input id="f-ticker" required placeholder="2330" /></div>
+          ${action !== "CASH_DIV" ? `<div><label>股數 Shares</label><input id="f-shares" type="number" step="any" required /></div>` : ""}
+          ${action !== "STOCK_DIV" ? `<div><label>${isDiv ? "股利/股息總額 Dividend" : "成交價格 Price"}</label><input id="f-price" type="number" step="any" required /></div>` : ""}
+          ${action === "SELL" ? `<div><label>證交稅 Tax (TWD)</label><input id="f-tax" type="number" step="any" value="0" /></div>` : ""}
+        `;
+      } else if (addingCategory === "gold") {
+        extra.innerHTML = `
+          <div><label>通路 Channel</label><select id="f-channel"><option value="passbook">黃金存摺 Passbook</option><option value="physical">實體黃金 Physical</option></select></div>
+          <div><label>克數 Grams (g)</label><input id="f-weight" type="number" step="any" required /></div>
+          <div><label>每克價格 Price/g</label><input id="f-price" type="number" step="any" required /></div>
+        `;
+      } else if (addingCategory === "other") {
+        extra.innerHTML = `
+          <div><label>通路/標的 Channel</label><input id="f-channel" required placeholder="債券 / 基金 / 加密幣" /></div>
+          <div><label>數量 Qty</label><input id="f-qty" type="number" step="any" required /></div>
+          <div><label>單價 Price</label><input id="f-price" type="number" step="any" required /></div>
+        `;
+      } else {
+        extra.innerHTML = `<div><label>金額 Amount (TWD)</label><input id="f-amount" type="number" step="any" required /></div>`;
+      }
+    };
+
+    document.getElementById("add-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const account_id = document.getElementById("f-account").value;
+      const action = document.getElementById("f-action").value;
+      const date = document.getElementById("f-date").value;
+      const fee = Number(document.getElementById("f-fee").value || 0);
+      const note = document.getElementById("f-note").value;
+      const id = "TX_" + Date.now();
+      const now = Date.now();
+
+      if (addingCategory === "stock") {
+        const ticker = document.getElementById("f-ticker").value.trim().toUpperCase();
+        const shares = Number(document.getElementById("f-shares")?.value || 0);
+        const price = Number(document.getElementById("f-price")?.value || 0);
+        const tax = Number(document.getElementById("f-tax")?.value || 0);
+        const row = action === "CASH_DIV"
+          ? { id, date, account_id, ticker, action, shares: 0, price: 0, cash_div: price, fee: 0, tax: 0, note, updatedAt: now }
+          : { id, date, account_id, ticker, action, shares, price, fee, tax, note, updatedAt: now };
+        await set(ref(db, dbPath(`stockTx/${id}`)), row);
+        if (!(ticker in (state.prices.stock || {})) && price > 0) {
+          await set(ref(db, dbPath(`prices/stock/${ticker}`)), price);
+        }
+      } else if (addingCategory === "gold") {
+        const row = {
+          id, date, account_id, channel: document.getElementById("f-channel").value, action,
+          weight_g: Number(document.getElementById("f-weight").value),
+          price_per_g: Number(document.getElementById("f-price").value), fee, note, updatedAt: now
+        };
+        await set(ref(db, dbPath(`goldTx/${id}`)), row);
+      } else if (addingCategory === "other") {
+        const channel = document.getElementById("f-channel").value.trim();
+        const price = Number(document.getElementById("f-price").value);
+        const row = { id, date, account_id, channel, action, qty: Number(document.getElementById("f-qty").value), price, fee, note, updatedAt: now };
+        await set(ref(db, dbPath(`otherTx/${id}`)), row);
+        if (!(channel in (state.prices.other || {})) && price > 0) {
+          await set(ref(db, dbPath(`prices/other/${channel}`)), price);
+        }
+      } else {
+        const row = { id, date, account_id, action, amount: Number(document.getElementById("f-amount").value), note, updatedAt: now };
+        await set(ref(db, dbPath(`cashTx/${id}`)), row);
+      }
+      document.getElementById("add-dialog").close();
+    });
+
+    window.openEdit = function (kind, id) {
+      const map = { stock: "stockTx", gold: "goldTx", other: "otherTx", cash: "cashTx" };
+      const listKey = map[kind];
+      const item = state[listKey]?.[id];
+      if (!item) return;
+      editingCtx = { kind, listKey, id };
+      const fields = document.getElementById("edit-fields");
+      if (kind === "stock") {
+        fields.innerHTML = `
+          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
+          <div><label>代號 Ticker</label><input name="ticker" value="${item.ticker}" required /></div>
+          <div><label>股數 Shares</label><input name="shares" type="number" step="any" value="${item.shares || 0}" /></div>
+          <div><label>價格/股利 Price/Div</label><input name="price" type="number" step="any" value="${item.cash_div ?? item.price ?? 0}" /></div>
+          <div><label>手續費 Fee</label><input name="fee" type="number" step="any" value="${item.fee || 0}" /></div>
+          <div><label>稅額 Tax</label><input name="tax" type="number" step="any" value="${item.tax || 0}" /></div>
+          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+        `;
+      } else if (kind === "gold") {
+        fields.innerHTML = `
+          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
+          <div><label>克數 Grams</label><input name="weight_g" type="number" step="any" value="${item.weight_g}" required /></div>
+          <div><label>單價 Price/g</label><input name="price_per_g" type="number" step="any" value="${item.price_per_g}" required /></div>
+          <div><label>加工/手續費 Fee</label><input name="fee" type="number" step="any" value="${item.fee || 0}" /></div>
+          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+        `;
+      } else if (kind === "other") {
+        fields.innerHTML = `
+          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
+          <div><label>通路 Channel</label><input name="channel" value="${item.channel}" required /></div>
+          <div><label>數量 Qty</label><input name="qty" type="number" step="any" value="${item.qty}" required /></div>
+          <div><label>單價 Price</label><input name="price" type="number" step="any" value="${item.price}" required /></div>
+          <div><label>手續費 Fee</label><input name="fee" type="number" step="any" value="${item.fee || 0}" /></div>
+          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+        `;
+      } else {
+        fields.innerHTML = `
+          <div><label>日期 Date</label><input name="date" type="date" value="${item.date}" required /></div>
+          <div><label>金額 Amount</label><input name="amount" type="number" step="any" value="${item.amount}" required /></div>
+          <div><label>備註 Note</label><input name="note" value="${item.note || ""}" /></div>
+        `;
+      }
+      document.getElementById("edit-dialog").showModal();
+    };
+
+    document.getElementById("edit-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!editingCtx) return;
+      const fd = new FormData(e.target);
+      const item = state[editingCtx.listKey]?.[editingCtx.id];
+      if (!item) return;
+      const patch = { updatedAt: Date.now() };
+      if (editingCtx.kind === "stock") {
+        patch.date = fd.get("date"); patch.ticker = String(fd.get("ticker")).trim().toUpperCase();
+        patch.shares = Number(fd.get("shares") || 0);
+        const val = Number(fd.get("price") || 0);
+        if (item.action === "CASH_DIV") patch.cash_div = val; else patch.price = val;
+        patch.fee = Number(fd.get("fee") || 0); patch.tax = Number(fd.get("tax") || 0); patch.note = fd.get("note") || "";
+      } else if (editingCtx.kind === "gold") {
+        patch.date = fd.get("date"); patch.weight_g = Number(fd.get("weight_g") || 0);
+        patch.price_per_g = Number(fd.get("price_per_g") || 0); patch.fee = Number(fd.get("fee") || 0); patch.note = fd.get("note") || "";
+      } else if (editingCtx.kind === "other") {
+        patch.date = fd.get("date"); patch.channel = String(fd.get("channel")).trim();
+        patch.qty = Number(fd.get("qty") || 0); patch.price = Number(fd.get("price") || 0);
+        patch.fee = Number(fd.get("fee") || 0); patch.note = fd.get("note") || "";
+      } else {
+        patch.date = fd.get("date"); patch.amount = Number(fd.get("amount") || 0); patch.note = fd.get("note") || "";
+      }
+      await update(ref(db, dbPath(`${editingCtx.listKey}/${editingCtx.id}`)), patch);
+      document.getElementById("edit-dialog").close();
+      editingCtx = null;
+    });
+
+    window.setStockPrice = (ticker, val) => set(ref(db, dbPath(`prices/stock/${ticker}`)), Number(val));
+    window.updateGoldPrice = (val) => set(ref(db, dbPath("prices/goldPerG")), Number(val));
+    window.setOtherPrice = (channel, val) => set(ref(db, dbPath(`prices/other/${channel}`)), Number(val));
+    window.updateAcc = (id, field, val) => update(ref(db, dbPath(`accounts/${id}`)), { [field]: Number(val), updatedAt: Date.now() });
+    window.updateAccName = (id, val) => update(ref(db, dbPath(`accounts/${id}`)), { name: val.trim() || state.accounts[id]?.name, updatedAt: Date.now() });
+    window.delAccount = async (id) => {
+      if (objToArr(state.accounts).length <= 1) return alert("至少保留一個帳戶");
+      if (!confirm("確定刪除此帳戶？")) return;
+      await remove(ref(db, dbPath(`accounts/${id}`)));
+    };
+    window.delTx = (listKey, id) => remove(ref(db, dbPath(`${listKey}/${id}`)));
+
+    window.saveAutoLock = (mins) => localStorage.setItem(AUTOLOCK_KEY, String(Math.max(1, Number(mins) || 3)));
+    window.exportJson = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `investment-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    };
+    window.importJson = (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const parsed = JSON.parse(reader.result);
+        await set(ref(db, dbPath("")), { ...ZERO_STATE, ...parsed, updatedAt: Date.now() });
+        alert("已匯入雲端 Imported");
+      };
+      reader.readAsText(file);
+    };
+    window.resetZero = async () => {
+      if (!confirm("確定把雲端所有資料清空為 0？")) return;
+      await set(ref(db, dbPath("")), { ...ZERO_STATE, updatedAt: Date.now() });
+    };
+
+    document.getElementById("auto-lock-mins").value = localStorage.getItem(AUTOLOCK_KEY) || 3;
+    const savedCfg = localStorage.getItem(CFG_KEY);
+    if (savedCfg) {
+      try { bootFirebase(JSON.parse(savedCfg)); } catch { openConfigGate(); }
+    } else {
+      openConfigGate();
+    }
+  </script>
+</body>
+</html>
