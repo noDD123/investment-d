@@ -1,6 +1,6 @@
 {
-  "name": "個人投資帳本 Investment Tracker",
-  "short_name": "投資帳本",
+  "name": "Investment",
+  "short_name": "Investment",
   "description": "Google Auth + PBKDF2 PIN + Firebase Realtime Database",
   "start_url": "./",
   "scope": "./",
