@@ -338,21 +338,13 @@
             <button class="secondary" style="padding:7px 12px; font-size:13px;" onclick="openAddModal('cash','ADJUST')">⚖ 對帳調整 Adjust</button>
             <button class="secondary" style="margin-left:auto; padding:7px 12px; font-size:13px;" onclick="openAdminDialog()">⚙ 帳戶後台 Admin</button>
           </div>
-          <h3 style="margin:6px 0 4px;">帳戶資金總覽與對帳 <span class="en">Account Cash Flow &amp; Check</span></h3>
-          <p class="muted" style="margin:0 0 10px;">
-            對帳調整（ADJUST）正數為調增、負數為調減；總投入 = 期初餘額 + 對帳調整 + 總入金 − 總出金（屬淨投入本金，不等同總頁總資產）。
-          </p>
+          <h3 style="margin:6px 0 10px;">帳戶餘額與對帳 <span class="en">Account Balances &amp; Check</span></h3>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr>
-                  <th>帳戶 Account</th><th>期初餘額 Initial</th><th>對帳調整 Adjust</th><th>總入金 Deposit</th>
-                  <th>總出金 Withdraw</th><th>總投入 Net Invested</th><th>帳戶餘額 Balance</th>
-                  <th>實際餘額 Actual</th><th>對帳差額 Diff</th>
-                </tr>
+                <tr><th>帳戶 Account</th><th>帳戶餘額 Balance</th><th>實際餘額 Actual</th><th>對帳差額 Diff</th></tr>
               </thead>
               <tbody id="accounts-config-list"></tbody>
-              <tfoot id="accounts-config-foot"></tfoot>
             </table>
           </div>
         </div>
@@ -782,17 +774,6 @@
       const accOrder = Object.fromEntries(accounts.map((a, i) => [a.id, i]));
       const accMap = Object.fromEntries(accounts.map(a => [a.id, a]));
       const cashBalance = Object.fromEntries(accounts.map(a => [a.id, Number(a.initial_cash || 0)]));
-      const cashFlowStats = Object.fromEntries(accounts.map(a => [
-        a.id,
-        {
-          initial: Number(a.initial_cash || 0),
-          adjust: 0,
-          deposit: 0,
-          withdraw: 0,
-          netInvested: Number(a.initial_cash || 0)
-        }
-      ]));
-
       const stockTxArr = objToArr(state.stockTx);
       const goldTxArr = objToArr(state.goldTx);
       const otherTxArr = objToArr(state.otherTx);
@@ -899,23 +880,11 @@
 
       for (const tx of cashTxArr) {
         const amt = Number(tx.amount || 0);
-        const stat = cashFlowStats[tx.account_id] || { initial: 0, adjust: 0, deposit: 0, withdraw: 0, netInvested: 0 };
-        if (tx.action === "WITHDRAW") {
-          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) - amt;
-          stat.withdraw += amt;
-        } else if (tx.action === "DEPOSIT") {
-          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + amt;
-          stat.deposit += amt;
-        } else {
-          // ADJUST：正數調增、負數調減
-          cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + amt;
-          stat.adjust += amt;
-        }
-        stat.netInvested = stat.initial + stat.adjust + stat.deposit - stat.withdraw;
-        cashFlowStats[tx.account_id] = stat;
+        if (tx.action === "WITHDRAW") cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) - amt;
+        else cashBalance[tx.account_id] = (cashBalance[tx.account_id] || 0) + amt;
       }
 
-      return { accounts, accOrder, accMap, cashBalance, cashFlowStats, stockTxArr, goldTxArr, otherTxArr, cashTxArr, stockPositions, stockRealized, stockDivTotal, goldPositions, goldRealized, otherPositions, otherRealized };
+      return { accounts, accOrder, accMap, cashBalance, stockTxArr, goldTxArr, otherTxArr, cashTxArr, stockPositions, stockRealized, stockDivTotal, goldPositions, goldRealized, otherPositions, otherRealized };
     }
 
     function renderFilterOptions(accounts, otherTxArr) {
@@ -1200,49 +1169,17 @@
         </tr>
       `;
 
-      let sumInit = 0, sumAdj = 0, sumDep = 0, sumWith = 0, sumNetInv = 0, sumBal = 0, sumActual = 0, sumDiff = 0;
       document.getElementById("accounts-config-list").innerHTML = eng.accounts.map(a => {
-        const stat = eng.cashFlowStats[a.id] || { initial: Number(a.initial_cash || 0), adjust: 0, deposit: 0, withdraw: 0, netInvested: Number(a.initial_cash || 0) };
         const bal = eng.cashBalance[a.id] || 0;
         const actual = Number(a.actual_cash ?? bal);
         const rawDiff = bal - actual;
         const diff = Math.abs(rawDiff) < 1 ? 0 : rawDiff;
-
-        sumInit += stat.initial;
-        sumAdj += stat.adjust;
-        sumDep += stat.deposit;
-        sumWith += stat.withdraw;
-        sumNetInv += stat.netInvested;
-        sumBal += bal;
-        sumActual += actual;
-        sumDiff += diff;
-
         return `<tr>
-          <td>${escAttr(a.name)}</td>
-          <td>${fmt(stat.initial)}</td>
-          <td class="${stat.adjust>=0?'pos':'neg'}">${fmt(stat.adjust)}</td>
-          <td class="pos">${fmt(stat.deposit)}</td>
-          <td class="neg">${fmt(stat.withdraw)}</td>
-          <td><strong>${fmt(stat.netInvested)}</strong></td>
-          <td><strong>${fmt(bal)}</strong></td>
+          <td>${escAttr(a.name)}</td><td><strong>${fmt(bal)}</strong></td>
           <td><input class="inline-input" type="number" step="any" value="${actual}" onchange="updateAcc('${escAttr(a.id)}','actual_cash',this.value)" /></td>
           <td class="${diff===0?'pos':'neg'}">${fmt(diff)}</td>
         </tr>`;
       }).join("");
-
-      document.getElementById("accounts-config-foot").innerHTML = `
-        <tr>
-          <td>合計 Total</td>
-          <td>${fmt(sumInit)}</td>
-          <td class="${sumAdj>=0?'pos':'neg'}">${fmt(sumAdj)}</td>
-          <td class="pos">${fmt(sumDep)}</td>
-          <td class="neg">${fmt(sumWith)}</td>
-          <td>${fmt(sumNetInv)}</td>
-          <td>${fmt(sumBal)}</td>
-          <td>${fmt(sumActual)}</td>
-          <td class="${sumDiff===0?'pos':'neg'}">${fmt(sumDiff)}</td>
-        </tr>
-      `;
 
       const cAcc = document.getElementById("cash-acc-filter").value;
       const cQ = queryState.cash;
@@ -1250,20 +1187,16 @@
         .filter(t => matchTxFilters(t, { acc: cAcc, action: cQ.action, q: cQ.q, from: cQ.from, to: cQ.to, searchFields: ["note"] }))
         .sort((a,b) => b.date.localeCompare(a.date));
 
-      document.getElementById("cash-tx-list").innerHTML = filteredCashTx.map(tx => {
-        const amt = Number(tx.amount || 0);
-        const cls = tx.action === "WITHDRAW" ? "neg" : (amt >= 0 ? "pos" : "neg");
-        return `
+      document.getElementById("cash-tx-list").innerHTML = filteredCashTx.map(tx => `
           <tr>
             <td>${escAttr(tx.date)}</td><td>${escAttr(eng.accMap[tx.account_id]?.name || tx.account_id)}</td>
-            <td>${ACTION_LABELS[tx.action] || tx.action}</td><td class="${cls}">${fmt(amt)}</td><td>${escAttr(tx.note || "")}</td>
+            <td>${ACTION_LABELS[tx.action] || tx.action}</td><td>${fmt(tx.amount)}</td><td>${escAttr(tx.note || "")}</td>
             <td>
               <button class="edit" onclick="openEdit('cash','${escAttr(tx.id)}')">編輯 Edit</button>
               <button class="danger" onclick="delTx('cashTx','${escAttr(tx.id)}')">刪除 Del</button>
             </td>
           </tr>
-        `;
-      }).join("");
+        `).join("");
 
       const cNet = filteredCashTx.reduce((s, t) => s + (t.action === "WITHDRAW" ? -Number(t.amount || 0) : Number(t.amount || 0)), 0);
       document.getElementById("cash-tx-foot").innerHTML = `
@@ -1363,8 +1296,7 @@
           <div><label>單價 Price</label><input id="f-price" type="number" step="any" required /></div>
         `;
       } else {
-        const hint = action === "ADJUST" ? "（正數調增、負數調減）" : "";
-        extra.innerHTML = `<div><label>金額 Amount (TWD) ${hint}</label><input id="f-amount" type="number" step="any" required placeholder="${action === "ADJUST" ? "例如 500 或 -500" : ""}" /></div>`;
+        extra.innerHTML = `<div><label>金額 Amount (TWD)</label><input id="f-amount" type="number" step="any" required /></div>`;
       }
     };
 
@@ -1406,9 +1338,7 @@
           await set(ref(db, dbPath(`prices/other/${channel}`)), price);
         }
       } else {
-        const rawAmt = Number(document.getElementById("f-amount").value);
-        const amount = action === "WITHDRAW" ? Math.abs(rawAmt) : rawAmt;
-        const row = { id, date, account_id, action, amount, note, updatedAt: now };
+        const row = { id, date, account_id, action, amount: Number(document.getElementById("f-amount").value), note, updatedAt: now };
         await set(ref(db, dbPath(`cashTx/${id}`)), row);
       }
       document.getElementById("add-dialog").close();
@@ -1457,11 +1387,10 @@
           <div><label>備註 Note</label><input name="note" value="${escAttr(item.note || "")}" /></div>
         `;
       } else {
-        const amtHint = item.action === "ADJUST" ? "（正數調增、負數調減）" : "";
         fields.innerHTML = `
           ${accField}
           <div><label>日期 Date</label><input name="date" type="date" value="${escAttr(item.date)}" required /></div>
-          <div><label>金額 Amount ${amtHint}</label><input name="amount" type="number" step="any" value="${escAttr(item.amount)}" required /></div>
+          <div><label>金額 Amount</label><input name="amount" type="number" step="any" value="${escAttr(item.amount)}" required /></div>
           <div><label>備註 Note</label><input name="note" value="${escAttr(item.note || "")}" /></div>
         `;
       }
@@ -1492,10 +1421,7 @@
         patch.qty = Number(fd.get("qty") || 0); patch.price = Number(fd.get("price") || 0);
         patch.fee = Number(fd.get("fee") || 0); patch.note = fd.get("note") || "";
       } else {
-        const rawAmt = Number(fd.get("amount") || 0);
-        patch.date = fd.get("date");
-        patch.amount = item.action === "WITHDRAW" ? Math.abs(rawAmt) : rawAmt;
-        patch.note = fd.get("note") || "";
+        patch.date = fd.get("date"); patch.amount = Number(fd.get("amount") || 0); patch.note = fd.get("note") || "";
       }
       await update(ref(db, dbPath(`${editingCtx.listKey}/${editingCtx.id}`)), patch);
       document.getElementById("edit-dialog").close();
