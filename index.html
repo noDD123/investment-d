@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
   <link rel="manifest" href="./manifest.json" />
-<meta name="theme-color" content="#1d4ed8" />
-<meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<meta name="apple-mobile-web-app-title" content="投資帳本" />
-<link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="投資帳本" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
 
   <title>個人投資帳本 Investment Tracker</title>
   <style>
@@ -85,7 +85,7 @@
 
     <div class="gate-card hide" id="gate-auth">
       <h2 style="margin:0 0 6px;">Google 身分驗證 <span class="en">Sign In</span></h2>
-      <p class="muted" style="margin:0 0 14px;">只有資料庫 Rules 允許的你的 Google 帳號可讀寫雲端帳本。</p>
+      <p class="muted" style="margin:0 0 14px;">只有資料庫 Rules 允許的 Google 帳號可讀寫共用帳本。</p>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="primary" onclick="signInGoogle()">使用 Google 登入 Sign in with Google</button>
         <button class="secondary" onclick="openConfigGate()">修改 Firebase 設定 Config</button>
@@ -403,6 +403,7 @@
     const CFG_KEY = "inv_fb_config_v1";
     const PIN_KEY = "inv_pin_vault_v1";
     const AUTOLOCK_KEY = "inv_autolock_mins_v1";
+    const SHARED_LEDGER_PATH = "sharedLedgers/main";
 
     const ACTION_LABELS = {
       BUY: "買進 Buy", SELL: "賣出 Sell", CASH_DIV: "股利/股息 Dividend", STOCK_DIV: "股票股利 Stock Div",
@@ -600,8 +601,8 @@
           showGatePanel("gate-auth");
           return;
         }
-        document.getElementById("user-info").textContent = `已登入 Google：${user.email || user.uid}（UID: ${user.uid}）`;
-        startRealtimeSync(user.uid);
+        document.getElementById("user-info").textContent = `已登入 Google：${user.email || user.uid}（UID: ${user.uid}）｜共用帳本：${SHARED_LEDGER_PATH}`;
+        startRealtimeSync();
         if (!isUnlocked || sessionUnlockedUid !== user.uid) {
           preparePinGate("unlock");
           showGatePanel("gate-pin");
@@ -609,15 +610,14 @@
       });
     }
 
-    function startRealtimeSync(uid) {
-      const userRef = ref(db, `users/${uid}`);
+    function startRealtimeSync() {
+      const ledgerRef = ref(db, SHARED_LEDGER_PATH);
       const statusEl = document.getElementById("sync-status");
-      unsubDb = onValue(userRef, (snap) => {
+      unsubDb = onValue(ledgerRef, (snap) => {
         statusEl.textContent = "即時同步中 Live";
         statusEl.className = "pill ok";
         const val = snap.val();
         if (!val) {
-          set(userRef, { ...ZERO_STATE, updatedAt: Date.now() });
           state = structuredClone(ZERO_STATE);
         } else {
           state = {
@@ -641,7 +641,9 @@
       });
     }
 
-    function dbPath(sub) { return `users/${currentUser.uid}/${sub}`; }
+    function dbPath(sub) {
+      return sub ? `${SHARED_LEDGER_PATH}/${sub}` : SHARED_LEDGER_PATH;
+    }
 
     function calcXIRR(flows) {
       if (!flows || flows.length < 2) return null;
